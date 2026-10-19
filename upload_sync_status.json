@@ -1,0 +1,264 @@
+{
+  "status": "done",
+  "done": 28,
+  "total": 28,
+  "started_at": 1792443150.9278717,
+  "finished_at": 1792443234.149893,
+  "report": {
+    "synced": [
+      {
+        "code": 433,
+        "name": "تخته گوشت بزرگ کرپ 642",
+        "stock": 0,
+        "mapped_id": 3129,
+        "variation_id": 3139,
+        "mapped_name": "تخته گوشت بزرگ لیمون کد 642 | پلاستیک فشرده با دسته استیل / انتخاب رنگ: کرپ (صورتی تیره)",
+        "target_type": "variation",
+        "resolved_variation_id": 3139
+      },
+      {
+        "code": 56,
+        "name": "سطل حمام کرپ 1296",
+        "stock": 0,
+        "mapped_id": 2427,
+        "variation_id": 2432,
+        "mapped_name": "سطل اشغال حمام لیمون کد 1296 / انتخاب رنگ: کرپ (صورتی تیره)",
+        "target_type": "variation",
+        "resolved_variation_id": 2432
+      },
+      {
+        "code": 143,
+        "name": "الک چرخشي دسته دار سفيد 2123",
+        "stock": 1,
+        "mapped_id": 2406,
+        "variation_id": 5699,
+        "mapped_name": "الک مکانیکی درب دار برند لیمون کد 2123 / انتخاب رنگ: سفید",
+        "target_type": "variation",
+        "resolved_variation_id": 5699
+      },
+      {
+        "code": 585,
+        "name": "مسافرتي 60 پارچه کرپ 106",
+        "stock": 0,
+        "mapped_id": 2864,
+        "variation_id": 2869,
+        "mapped_name": "سرویس مسافرتی 60 پارچه 6 نفره لیمون کد 1063 / رنگ: کرپصورتی-تیره",
+        "target_type": "variation",
+        "resolved_variation_id": 2869
+      },
+      {
+        "code": 28,
+        "name": "سرويس 6 پارچه ابکش لگن نسيم وانيل 2783",
+        "stock": 1,
+        "mapped_id": 5717,
+        "variation_id": 5725,
+        "mapped_name": "سرویس 6 پارچه آبکش و لگن نسیم لیمون کد 278 / انتخاب رنگ: وانیل",
+        "target_type": "variation",
+        "resolved_variation_id": 5725
+      },
+      {
+        "code": 794,
+        "name": "جارو و خاک انداز کوتاه کرپ 1102",
+        "stock": 5,
+        "mapped_id": 3089,
+        "variation_id": 5060,
+        "mapped_name": "ست جارو خاک انداز کوتاه لیمون کد 1102 | سبک با قابلیت اتصال دسته بلند / انتخاب رنگ: کرپ (صورتی تیره)",
+        "target_type": "variation",
+        "resolved_variation_id": 5060
+      },
+      {
+        "code": 1058,
+        "name": "لگن شماره 5 کرپ 1006",
+        "stock": 0,
+        "mapped_id": 2955,
+        "variation_id": 2960,
+        "mapped_name": "لگن گرد شماره 5 لیمون سایز کوچک کد 1006 / انتخاب رنگ: کرپ (صورتی تیره)",
+        "target_type": "variation",
+        "resolved_variation_id": 2960
+      },
+      {
+        "code": 1454,
+        "name": "ياس 3 جاناني سه پارچه کرپ 140",
+        "stock": 1,
+        "mapped_id": 3159,
+        "variation_id": 4076,
+        "mapped_name": "جانانی سه پارچه یاس لیمون – سایز کوچک (کد: 140) / انتخاب رنگ: کرپ",
+        "target_type": "variation",
+        "resolved_variation_id": 4076
+      },
+      {
+        "code": 2206,
+        "name": "سبد رخت بافت بلند کرپ 2136",
+        "stock": 1,
+        "mapped_id": 2742,
+        "variation_id": 2752,
+        "mapped_name": "سبد رخت دربدار بلند لیمون طرح بافت (کد 2136) | به همراه سبد مجزاتفکیک لباس / انتخاب رنگ: کرپ (صورتی تیره)",
+        "target_type": "variation",
+        "resolved_variation_id": 2752
+      },
+      {
+        "code": 2391,
+        "name": "سبد رخت مستطيل بافت کرپ 2137",
+        "stock": 6,
+        "mapped_id": 2761,
+        "variation_id": 5088,
+        "mapped_name": "سبد رخت مستطیل طرح بافت لیمون کد 2137 / انتخاب رنگ: کرپ (صورتی تیره)",
+        "target_type": "variation",
+        "resolved_variation_id": 5088
+      },
+      {
+        "code": 2686,
+        "name": "رنده 6 گوش تمام استيل بزرگ کد 2220",
+        "stock": 4,
+        "mapped_id": 5329,
+        "variation_id": null,
+        "mapped_name": "رنده 6 گوش تمام استيل بزرگ یونیک کد 2220",
+        "target_type": "product"
+      },
+      {
+        "code": 2709,
+        "name": "ترازو آشپزخانه يونيک کد 6535",
+        "stock": 2,
+        "mapped_id": 5344,
+        "variation_id": null,
+        "mapped_name": "ترازو آشپزخانه يونيک کد 6535",
+        "target_type": "product"
+      },
+      {
+        "code": 2725,
+        "name": "فلاسک 2 ليتر شيشه سبز يونيک مشکي کد 1919",
+        "stock": 0,
+        "mapped_id": 5374,
+        "variation_id": 5488,
+        "mapped_name": "فلاسک 2 ليتر رنگي یونیک شيشه دار کد 1919 / انتخاب رنگ: مشکی",
+        "target_type": "variation",
+        "resolved_variation_id": 5488
+      },
+      {
+        "code": 80,
+        "name": "شش پارچه فريزري درب رنگي کرپ 7783",
+        "stock": 2,
+        "mapped_id": 2845,
+        "variation_id": 2849,
+        "mapped_name": "ظرف فریزری 6 پارچه مربع لیمون کد 7783 | چهار قفل و ضد نشت / انتخاب رنگ: کرپ",
+        "target_type": "variation",
+        "resolved_variation_id": 2849
+      }
+    ],
+    "failed": [],
+    "unmapped": [
+      {
+        "code": 620,
+        "name": "بند رخت استيل- استيل ضد زنگ",
+        "stock": 5,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 377,
+        "name": "قيف  استيل صافي دار",
+        "stock": 5,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 1005,
+        "name": "جاي پودر شوينده کرپ 6603",
+        "stock": 3,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 1431,
+        "name": "صندلي حمام کرپ 2843",
+        "stock": 0,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 1451,
+        "name": "پارچ ابميوه گيري دوکاره کرپ",
+        "stock": 0,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 1524,
+        "name": "سبد پيک نيک دربدار کوتاه بامبو کرپ 1550",
+        "stock": 1,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 2249,
+        "name": "چاقو الماني40",
+        "stock": 16,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 2265,
+        "name": "اسکاچ ارکيده",
+        "stock": 27,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 2467,
+        "name": "نمکدان استيل تپل",
+        "stock": 4,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 1790,
+        "name": "سبد نان مربع دالبور z150",
+        "stock": 3,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 1610,
+        "name": "شکرپاش ياس درب رنگي ليمون",
+        "stock": 5,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 579,
+        "name": "جارو نپتون دو محوره 1452",
+        "stock": 20,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 59,
+        "name": "جا ليواني آويزي نشکن ليمون 131800",
+        "stock": 3,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      },
+      {
+        "code": 1608,
+        "name": "روغن ريز  دسته دار  ليمون",
+        "stock": 1,
+        "mapped_id": null,
+        "variation_id": null,
+        "mapped_name": ""
+      }
+    ]
+  }
+}

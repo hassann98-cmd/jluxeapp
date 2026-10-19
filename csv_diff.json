@@ -1,0 +1,321 @@
+{
+  "diff": {
+    "has_prev": true,
+    "new": [],
+    "increased": [],
+    "decreased": [
+      {
+        "code": 620,
+        "name": "بند رخت استيل- استيل ضد زنگ",
+        "stock": 5,
+        "price": 2180000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 6,
+        "diff": 1
+      },
+      {
+        "code": 433,
+        "name": "تخته گوشت بزرگ کرپ 642",
+        "stock": 0,
+        "price": 1110000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 3129,
+        "variation_id": 3139,
+        "old_stock": 1,
+        "diff": 1
+      },
+      {
+        "code": 377,
+        "name": "قيف  استيل صافي دار",
+        "stock": 5,
+        "price": 270000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 6,
+        "diff": 1
+      },
+      {
+        "code": 56,
+        "name": "سطل حمام کرپ 1296",
+        "stock": 0,
+        "price": 642000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 2427,
+        "variation_id": 2432,
+        "old_stock": 1,
+        "diff": 1
+      },
+      {
+        "code": 143,
+        "name": "الک چرخشي دسته دار سفيد 2123",
+        "stock": 1,
+        "price": 681000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 2406,
+        "variation_id": 5699,
+        "old_stock": 2,
+        "diff": 1
+      },
+      {
+        "code": 585,
+        "name": "مسافرتي 60 پارچه کرپ 106",
+        "stock": 0,
+        "price": 3990000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 2864,
+        "variation_id": 2869,
+        "old_stock": 1,
+        "diff": 1
+      },
+      {
+        "code": 28,
+        "name": "سرويس 6 پارچه ابکش لگن نسيم وانيل 2783",
+        "stock": 1,
+        "price": 1913000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 5717,
+        "variation_id": 5725,
+        "old_stock": 2,
+        "diff": 1
+      },
+      {
+        "code": 1005,
+        "name": "جاي پودر شوينده کرپ 6603",
+        "stock": 3,
+        "price": 285000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 4,
+        "diff": 1
+      },
+      {
+        "code": 794,
+        "name": "جارو و خاک انداز کوتاه کرپ 1102",
+        "stock": 5,
+        "price": 889000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 3089,
+        "variation_id": 5060,
+        "old_stock": 6,
+        "diff": 1
+      },
+      {
+        "code": 1058,
+        "name": "لگن شماره 5 کرپ 1006",
+        "stock": 0,
+        "price": 190000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 2955,
+        "variation_id": 2960,
+        "old_stock": 1,
+        "diff": 1
+      },
+      {
+        "code": 1454,
+        "name": "ياس 3 جاناني سه پارچه کرپ 140",
+        "stock": 1,
+        "price": 682000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 3159,
+        "variation_id": 4076,
+        "old_stock": 2,
+        "diff": 1
+      },
+      {
+        "code": 1431,
+        "name": "صندلي حمام کرپ 2843",
+        "stock": 0,
+        "price": 1114000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 1,
+        "diff": 1
+      },
+      {
+        "code": 1451,
+        "name": "پارچ ابميوه گيري دوکاره کرپ",
+        "stock": 0,
+        "price": 687348.5,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 1,
+        "diff": 1
+      },
+      {
+        "code": 1524,
+        "name": "سبد پيک نيک دربدار کوتاه بامبو کرپ 1550",
+        "stock": 1,
+        "price": 1829000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 2,
+        "diff": 1
+      },
+      {
+        "code": 2206,
+        "name": "سبد رخت بافت بلند کرپ 2136",
+        "stock": 1,
+        "price": 3005000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 2742,
+        "variation_id": 2752,
+        "old_stock": 2,
+        "diff": 1
+      },
+      {
+        "code": 2249,
+        "name": "چاقو الماني40",
+        "stock": 16,
+        "price": 225000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 17,
+        "diff": 1
+      },
+      {
+        "code": 2265,
+        "name": "اسکاچ ارکيده",
+        "stock": 27,
+        "price": 65000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 28,
+        "diff": 1
+      },
+      {
+        "code": 2391,
+        "name": "سبد رخت مستطيل بافت کرپ 2137",
+        "stock": 6,
+        "price": 1247000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 2761,
+        "variation_id": 5088,
+        "old_stock": 7,
+        "diff": 1
+      },
+      {
+        "code": 2467,
+        "name": "نمکدان استيل تپل",
+        "stock": 4,
+        "price": 195000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 6,
+        "diff": 2
+      },
+      {
+        "code": 1790,
+        "name": "سبد نان مربع دالبور z150",
+        "stock": 3,
+        "price": 580000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 7,
+        "diff": 4
+      },
+      {
+        "code": 2686,
+        "name": "رنده 6 گوش تمام استيل بزرگ کد 2220",
+        "stock": 4,
+        "price": 510000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 5329,
+        "variation_id": null,
+        "old_stock": 5,
+        "diff": 1
+      },
+      {
+        "code": 2709,
+        "name": "ترازو آشپزخانه يونيک کد 6535",
+        "stock": 2,
+        "price": 2495000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 5344,
+        "variation_id": null,
+        "old_stock": 3,
+        "diff": 1
+      },
+      {
+        "code": 2725,
+        "name": "فلاسک 2 ليتر شيشه سبز يونيک مشکي کد 1919",
+        "stock": 0,
+        "price": 2097000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 5374,
+        "variation_id": 5488,
+        "old_stock": 1,
+        "diff": 1
+      },
+      {
+        "code": 1610,
+        "name": "شکرپاش ياس درب رنگي ليمون",
+        "stock": 5,
+        "price": 235922.1,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 6,
+        "diff": 1
+      },
+      {
+        "code": 80,
+        "name": "شش پارچه فريزري درب رنگي کرپ 7783",
+        "stock": 2,
+        "price": 1189000.0,
+        "source_file": "file1.csv",
+        "mapped_id": 2845,
+        "variation_id": 2849,
+        "old_stock": 3,
+        "diff": 1
+      },
+      {
+        "code": 579,
+        "name": "جارو نپتون دو محوره 1452",
+        "stock": 20,
+        "price": 286000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 21,
+        "diff": 1
+      },
+      {
+        "code": 59,
+        "name": "جا ليواني آويزي نشکن ليمون 131800",
+        "stock": 3,
+        "price": 608000.0,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 4,
+        "diff": 1
+      },
+      {
+        "code": 1608,
+        "name": "روغن ريز  دسته دار  ليمون",
+        "stock": 1,
+        "price": 481804.4,
+        "source_file": "file1.csv",
+        "mapped_id": null,
+        "variation_id": null,
+        "old_stock": 3,
+        "diff": 2
+      }
+    ],
+    "price_changed": [],
+    "removed": []
+  },
+  "ts": 1792443150.8792095,
+  "fname": "file12585858585882.csv"
+}
