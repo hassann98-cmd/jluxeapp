@@ -1,0 +1,18 @@
+{
+  "_توضیح": "این فایل را به config.json کپی کنید و مقادیر واقعی را بگذارید. config.json در .gitignore است و هرگز commit نمی‌شود.",
+
+  "wc_url": "https://example.com",
+  "wc_key": "ck_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "wc_secret": "cs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+
+  "wp_username": "admin",
+  "wp_app_password": "xxxx xxxx xxxx xxxx xxxx xxxx",
+
+  "site_base": "https://example.com",
+  "allowed_hosts": ["127.0.0.1", "localhost", "::1"],
+
+  "host": "127.0.0.1",
+  "port": 5000,
+  "debug": false,
+  "open_browser": true
+}

@@ -3,10 +3,12 @@
 parse_csv با تشخیص هوشمند ستون از روی هدر
 """
 from flask import Flask, jsonify, request, send_from_directory
+from werkzeug.exceptions import HTTPException
 from woocommerce import API
-import urllib3, json, os, csv, time, sys, traceback, threading
+import urllib3, json, os, csv, io, time, sys, traceback, threading
 import requests
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -36,6 +38,38 @@ else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024  # سقف ۳۲ مگابایت برای آپلود CSV/عکس
+
+_STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+@app.before_request
+def _same_origin_guard():
+    """پنل روی loopback اجرا می‌شود؛ بدون این محافظ، هر سایت دیگری می‌توانست با یک
+    درخواست cross-site (مثلاً فرم multipart به 127.0.0.1:5000/api/upload-csv) فایل CSV
+    را عوض کند و موجودی فروشگاه واقعی را خراب کند.
+    - Host باید در لیست مجاز باشد (ضد DNS-Rebinding).
+    - اگر هدر Origin آمده باشد، باید با همان میزبان هم‌خوان باشد (ضد CSRF).
+    درخواست‌های بدون Origin (curl، اسکریپت‌های محلی) مجاز می‌مانند."""
+    host = (request.host or "").rsplit(":", 1)[0].strip("[]").lower()
+    if host not in ALLOWED_HOSTS:
+        return jsonify({"status": "error", "message": "میزبان درخواست مجاز نیست"}), 403
+    if request.method in _STATE_CHANGING_METHODS:
+        origin = request.headers.get("Origin")
+        if origin:
+            parsed = urlparse(origin)
+            if parsed.netloc != request.host:
+                return jsonify({"status": "error", "message": "مبدأ درخواست مجاز نیست"}), 403
+    return None
+
+@app.errorhandler(HTTPException)
+def _http_error(e):
+    """به‌جای صفحهٔ HTML خام (که فرانت‌اند با JSON.parse روی آن خطا می‌دهد)، همیشه JSON برگردان."""
+    return jsonify({"status": "error", "message": e.description or e.name}), e.code or 500
+
+@app.errorhandler(Exception)
+def _unhandled_error(e):
+    traceback.print_exc()
+    return jsonify({"status": "error", "message": f"{type(e).__name__}: {e}"}), 500
 
 MAPPING_FILE  = os.path.join(APP_DIR, "mapping.json")
 PRODUCTS_CSV  = os.path.join(APP_DIR, "file1.csv")
@@ -52,9 +86,40 @@ UPLOAD_SYNC_STATUS_FILE = os.path.join(APP_DIR, "upload_sync_status.json")
 CACHE = {}
 _upload_sync_lock = threading.Lock()
 
-WC_URL    = "https://jluxe.ir"
-WC_KEY    = "ck_381bdddab9250e5e48dc9885aa0a8958321bd705"
-WC_SECRET = "cs_d70485eb201ebd092c5102b12b51c9cd00d26f90"
+CONFIG_FILE = os.path.join(APP_DIR, "config.json")
+
+def _load_config_file():
+    """config.json کنار app.py/exe را می‌خواند. خطای فایل، اجرای برنامه را متوقف نمی‌کند."""
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        print(f"⚠️ config.json خوانده نشد: {e}")
+        return {}
+
+_CONFIG = _load_config_file()
+
+def cfg(*keys, default=""):
+    """اول محیط (env)، بعد config.json، بعد مقدار پیش‌فرض.
+    نام env با پیشوند JLUXE_ و حروف بزرگ است، مثلاً wc_key → JLUXE_WC_KEY."""
+    for key in keys:
+        env_name = "JLUXE_" + key.upper()
+        val = os.environ.get(env_name)
+        if val is not None and str(val).strip() != "":
+            return str(val).strip()
+        val = _CONFIG.get(key)
+        if val is not None and str(val).strip() != "":
+            return str(val).strip()
+    return default
+
+# ⚠️ امنیت: این کلیدها قبلاً داخل سورس عمومی بوده‌اند و باید در ووکامرس/وردپرس «بازتولید» شوند.
+# مقداردهی به ترتیب: config.json → متغیر محیطی → مقدار قدیمی (فقط برای سازگاری موقت).
+WC_URL    = cfg("wc_url", default="https://jluxe.ir").rstrip("/")
+WC_KEY    = cfg("wc_key", default="ck_381bdddab9250e5e48dc9885aa0a8958321bd705")
+WC_SECRET = cfg("wc_secret", default="cs_d70485eb201ebd092c5102b12b51c9cd00d26f90")
 
 # نکته مهم: Consumer Key/Secret بالا فقط برای API خودِ ووکامرس (wp-json/wc/v3) معتبرند.
 # برای آپلود عکس باید به بخش هسته‌ای وردپرس (wp-json/wp/v2/media) وصل بشیم که این کلیدها
@@ -63,12 +128,35 @@ WC_SECRET = "cs_d70485eb201ebd092c5102b12b51c9cd00d26f90"
 #   1) وارد پیشخوان وردپرس بشید → کاربران → پروفایل کاربری که ادمین/مدیر فروشگاهه
 #   2) پایین صفحه بخش "گذرواژه‌های برنامه" (Application Passwords) رو پیدا کنید
 #   3) یک اسم دلخواه (مثلاً JLuxe Admin) بزنید و دکمهٔ ساخت رو بزنید
-#   4) گذرواژه‌ای که نشون داده می‌شه (فرمت: xxxx xxxx xxxx xxxx xxxx xxxx) رو کپی و اینجا جایگزین کنید
-WP_USERNAME     = "hassann98"  # نام کاربری وردپرس (نه Consumer Key ووکامرس)
-WP_APP_PASSWORD = "97pa NEi5 ivVl I6Vs h1Vc 6VvF"  # گذرواژهٔ برنامه (Application Password) وردپرس
+#   4) گذرواژه‌ای که نشون داده می‌شه (فرمت: xxxx xxxx xxxx xxxx xxxx xxxx) رو کپی و در
+#      config.json (کلید wp_app_password) یا متغیر محیطی JLUXE_WP_APP_PASSWORD بگذارید.
+WP_USERNAME     = cfg("wp_username", default="hassann98")  # نام کاربری وردپرس (نه Consumer Key ووکامرس)
+WP_APP_PASSWORD = cfg("wp_app_password", default="97pa NEi5 ivVl I6Vs h1Vc 6VvF")  # گذرواژهٔ برنامهٔ وردپرس
+
+# میزبان‌هایی که سرور به آن‌ها پاسخ می‌دهد. برای جلوگیری از حملات DNS-Rebinding و
+# دسترسی سایت‌های دیگر به پنل محلی، فقط loopback مجاز است. در صورت نیاز می‌توانید
+# با config.json (کلید allowed_hosts) یا JLUXE_ALLOWED_HOSTS گسترش دهید.
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
+# مقدار مجاز: یا لیست JSON در config.json (["127.0.0.1"]) یا رشتهٔ جداشده با کاما در env
+_raw_hosts = _CONFIG.get("allowed_hosts")
+if isinstance(_raw_hosts, (list, tuple)):
+    _host_items = [str(x) for x in _raw_hosts]
+elif os.environ.get("JLUXE_ALLOWED_HOSTS"):
+    _host_items = os.environ["JLUXE_ALLOWED_HOSTS"].split(",")
+else:
+    _host_items = str(_raw_hosts or "").split(",")
+for _h in _host_items:
+    # در مقایسهٔ میزبان پورت حذف می‌شود، پس اینجا هم حذفش می‌کنیم
+    _name = _h.strip().lower().rsplit(":", 1)[0].strip("[]")
+    if _name:
+        ALLOWED_HOSTS.add(_name)
+
+SITE_BASE = cfg("site_base", default=WC_URL).rstrip("/")
 
 # ── helpers ────────────────────────────────────────────────────────────────
 def wc():
+    if not WC_KEY or not WC_SECRET:
+        raise RuntimeError("کلیدهای ووکامرس تنظیم نشده‌اند (config.json یا متغیرهای محیطی JLUXE_WC_KEY/JLUXE_WC_SECRET)")
     return API(url=WC_URL, consumer_key=WC_KEY, consumer_secret=WC_SECRET,
                version="wc/v3", timeout=40, verify=False)
 
@@ -162,6 +250,7 @@ def sync_mapped_stocks(products, progress_cb=None):
     except Exception as e:
         app.logger.warning(f"could not update last_synced_at: {e}")
 
+    cache_clear("sync_mapped_stocks")
     return report
 
 
@@ -191,32 +280,92 @@ def _start_background_csv_sync(products_to_sync):
     threading.Thread(target=_run, daemon=True).start()
 
 
+def _celery_worker_online(timeout=1.0):
+    """آیا کارگری واقعاً به بروکر وصل است؟
+    قبلاً فقط `tasks.delay()` صدا زده می‌شد: اگر Redis بالا بود ولی هیچ worker ای
+    اجرا نمی‌شد، تسک در صف می‌ماند، سینک موجودی هرگز انجام نمی‌شد و UI هم پیام
+    «شروع شد» می‌داد. این تابع همان حالت را تشخیص می‌دهد."""
+    try:
+        from celery_app import celery
+        return bool(celery.control.ping(timeout=timeout))
+    except Exception as e:
+        print(f"[celery] ping ناموفق: {e}")
+        return False
+
+
+def start_csv_sync(products_to_sync):
+    """سینک را در مطمئن‌ترین مسیر موجود اجرا می‌کند.
+    خروجی: (sync_mode, task_id) — sync_mode یکی از async/background."""
+    pref = str(cfg("sync_mode", default="auto")).lower()
+    if pref != "thread":
+        try:
+            from tasks import sync_mapped_stocks_task  # noqa: F401
+            if _celery_worker_online():
+                task = sync_mapped_stocks_task.delay(products_to_sync)
+                return "async", task.id
+            print("[celery] worker فعالی پیدا نشد؛ سینک در ترد پس‌زمینه اجرا می‌شود")
+        except Exception as e:
+            print(f"[celery] در دسترس نیست ({e})؛ سینک در ترد پس‌زمینه اجرا می‌شود")
+    _start_background_csv_sync(products_to_sync)
+    return "background", None
+
+
 def variation_attr_signature(attrs):
     return {(str(a.get('id') or a.get('name') or '').lower(), str(a.get('option') or '').lower()) for a in (attrs or []) if a.get('option') or a.get('name')}
 
 def variation_is_default(parent, variation):
-    default_attrs = parent.get('default_attributes', []) or []
-    current_attrs = variation.get('attributes', []) or []
-    wanted = variation_attr_signature(default_attrs)
-    current = variation_attr_signature(current_attrs)
-    return bool(wanted) and wanted.issubset(current)
+    """تشخیص واریانت پیش‌فرض با در نظر گرفتن تفاوت «اسلاگ/نام» مقدارها.
+    نسخهٔ قبلی signature خام را مقایسه می‌کرد و چون ووکامرس در default_attributes
+    اسلاگ ترم را می‌دهد ولی در attributes واریانت نام نمایشی را، هیچ‌وقت match نمی‌شد."""
+    return variation_matches_default_map(variation, build_default_attrs_acceptable_map(parent.get('default_attributes') or []))
+
+def variation_matches_default_map(variation, default_map):
+    attrs = variation.get('attributes', []) or []
+    if not default_map or not attrs:
+        return False
+    matched = 0
+    for a in attrs:
+        key = str(a.get('id') or a.get('name') or '').lower()
+        opt = str(a.get('option') or '').lower()
+        if key in default_map and opt in default_map[key]:
+            matched += 1
+    return matched > 0 and matched == len(default_map)
+
+def _product_snapshot(product_id):
+    """نوع/واریانت‌های یک محصول را با کش کوتاه‌مدت برمی‌گرداند تا در سینک صدها کالا
+    برای هر کالا دو-سه درخواست تکراری به ووکامرس نزنیم."""
+    key = ('product_snapshot', product_id)
+    cached = cache_get(key, ttl=300)
+    if cached is not None:
+        return cached
+    parent = wc().get(f"products/{product_id}").json()
+    parent = parent if isinstance(parent, dict) else {}
+    vars_ = None
+    if parent.get('type') == 'variable':
+        try:
+            vars_ = wc_get_all(f"products/{product_id}/variations", max_pages=10)
+        except Exception as e:
+            print(f"snapshot variations {product_id}: {e}")
+            vars_ = []
+    snap = (parent, vars_)
+    return cache_set(key, snap)
 
 def resolve_sync_target(product_id, variation_id=None):
     if not product_id:
         raise RuntimeError("شناسه محصول مقصد نامعتبر است")
     if variation_id:
         return product_id, variation_id, None
-    try:
-        parent = wc().get(f"products/{product_id}").json()
-        if isinstance(parent, dict) and parent.get('type') == 'variable':
-            vars_ = wc_get_all(f"products/{product_id}/variations", max_pages=10)
-            chosen = next((v for v in vars_ if variation_is_default(parent, v)), None) if isinstance(vars_, list) else None
-            if chosen:
-                return product_id, chosen.get('id'), chosen
-            raise RuntimeError("این محصول متغیر است اما variation_id مشخص نشده؛ لطفا واریانت درست را به آن وصل کنید")
-    except Exception as e:
-        print(f"resolve_sync_target {product_id}: {e}")
-        raise
+    parent, vars_ = _product_snapshot(product_id)
+    if not parent:
+        raise RuntimeError(f"محصول {product_id} در سایت پیدا نشد")
+    if parent.get('type') == 'variable':
+        default_map = build_default_attrs_acceptable_map(parent.get('default_attributes') or [])
+        chosen = next((v for v in (vars_ or []) if variation_matches_default_map(v, default_map)), None)
+        if chosen:
+            return product_id, chosen.get('id'), chosen
+        if not default_map:
+            raise RuntimeError("این محصول متغیر است و واریانت پیش‌فرض هم ندارد؛ لطفاً یک واریانت مشخص به آن وصل کنید")
+        raise RuntimeError("این محصول متغیر است اما variation_id مشخص نشده؛ لطفا واریانت درست را به آن وصل کنید")
     return product_id, None, None
 
 def get_attribute_terms_cached(attr_id, _cache={}):
@@ -304,15 +453,42 @@ def variation_payload(parent, v):
     }
 
 def jload(path, default):
-    if os.path.exists(path):
+    """خواندن JSON. اگر فایل خراب باشد، به‌جای برگرداندن بی‌صدای مقدار پیش‌فرض
+    (که باعث از دست رفتن دائمی mapping می‌شود) فایل خراب را کنار می‌گذارد تا قابل
+    بازیابی باشد و خطا را چاپ می‌کند."""
+    if not os.path.exists(path):
+        return default
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"⚠️ فایل JSON خراب است ({os.path.basename(path)}): {e}")
         try:
-            with open(path, 'r', encoding='utf-8') as f: return json.load(f)
-        except: pass
-    return default
+            os.replace(path, f"{path}.corrupt-{int(time.time())}")
+            print("   نسخهٔ خراب با پسوند .corrupt-... نگه‌داری شد.")
+        except Exception:
+            pass
+        return default
 
 def jsave(path, data):
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    """نوشتن اتمیک: اول در فایل موقت، بعد replace. اگر برنامه وسط نوشتن بسته شود،
+    فایل اصلی نیمه‌کاره/خراب نمی‌شود (مشکل قبلی که باعث از دست رفتن کل mapping می‌شد)."""
+    tmp_path = f"{path}.tmp"
+    try:
+        with open(tmp_path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        # در محیط‌های محدود (مثلاً فایل قفل/فقط‌خواندنی) حداقل داده از دست نرود
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
 
 def cache_get(key, ttl=90):
     item = CACHE.get(key)
@@ -320,9 +496,20 @@ def cache_get(key, ttl=90):
         return item['data']
     return None
 
-def cache_set(key, data):
+def cache_set(key, data, max_entries=800):
+    # جلوگیری از رشد بی‌نهایت کش در اجرای طولانی‌مدت (هر جستجوی جدید یک کلید می‌سازد)
+    if len(CACHE) >= max_entries:
+        for k in sorted(CACHE, key=lambda k: CACHE[k].get('ts', 0))[:max(1, max_entries // 4)]:
+            CACHE.pop(k, None)
     CACHE[key] = {'ts': time.time(), 'data': data}
     return data
+
+def cache_clear(reason=""):
+    """هر تغییری روی محصول/موجودی/فروش ویژه باید کش را پاک کند، وگرنه تَب تطبیق و
+    محصولات تا ۲ دقیقه دادهٔ قدیمی نشان می‌دهند."""
+    CACHE.clear()
+    if reason:
+        print(f"[cache] cleared: {reason}")
 
 # ── تشخیص هوشمند ستون‌های CSV ─────────────────────────────────────────────
 def norm(s):
@@ -347,33 +534,69 @@ COL_KW = {
     "type":  ["نوع کالا", "نوع", "type", "kind"],
 }
 
-# ایندکس پیش‌فرض (اگر هدر خوانده نشد)
-DEFAULT_IDX = {"code": 0, "name": 2, "index": 3, "stock": 4, "unit": 5, "price": 6}
+# ستون‌هایی که بدون آن‌ها CSV قابل استفاده نیست
+REQUIRED_COLS = ("code", "name", "stock", "price")
+COL_TITLES = {
+    "code": "کد کالا", "name": "نام کالا", "stock": "موجودی",
+    "price": "قیمت خرید", "index": "شاخص/دسته", "unit": "واحد", "type": "نوع کالا",
+}
+# ستون‌هایی که هرگز نباید با تطبیق «شامل بودن» به فیلد دیگری نسبت داده شوند
+COL_BLOCKLIST = {"code": ("بارکد", "barcode", "بار کد")}
+
+class CsvFormatError(Exception):
+    """ساختار فایل CSV برای این برنامه قابل استفاده نیست."""
 
 def detect_columns(header):
     """
     هدر CSV را می‌گیرد و dict ایندکس‌ها را برمی‌گرداند.
-    هم با CSV قدیمی (بدون ستون نوع کالا) و هم جدید کار می‌کند.
+    ترتیب تطبیق: اول تطبیق دقیق، بعد «شامل بودن» — تا مثلاً ستون «بارکد» به‌جای «کد»
+    انتخاب نشود. دیگر از ایندکس‌های پیش‌فرض حدسی استفاده نمی‌شود، چون اگر ترتیب
+    ستون‌های فایل عوض می‌شد، مقادیر اشتباه (مثلاً قیمت به‌جای موجودی) خوانده می‌شد.
     """
+    cells = [norm(c) for c in header]
     found = {}
-    for i, raw in enumerate(header):
-        cell = norm(raw)
-        if not cell:
-            continue
-        for field, keywords in COL_KW.items():
+    used = set()
+
+    def blocked(field, cell):
+        return any(b in cell for b in COL_BLOCKLIST.get(field, ()))
+
+    # پاس ۱: تطبیق دقیق
+    for field, keywords in COL_KW.items():
+        for kw in keywords:
+            kw_n = norm(kw)
+            for i, cell in enumerate(cells):
+                if i in used or not cell or cell != kw_n:
+                    continue
+                if blocked(field, cell):
+                    continue
+                found[field] = i
+                used.add(i)
+                break
             if field in found:
+                break
+
+    # پاس ۲: تطبیق «شامل بودن» برای فیلدهای پیدا نشده
+    for field, keywords in COL_KW.items():
+        if field in found:
+            continue
+        for kw in keywords:
+            kw_n = norm(kw)
+            if not kw_n:
                 continue
-            for kw in keywords:
-                if norm(kw) in cell:
-                    found[field] = i
-                    break
-    # جایگزینی پیش‌فرض برای ستون‌های پیدا نشده
-    result = dict(DEFAULT_IDX)
-    result.update(found)
+            for i, cell in enumerate(cells):
+                if i in used or not cell or kw_n not in cell:
+                    continue
+                if blocked(field, cell):
+                    continue
+                found[field] = i
+                used.add(i)
+                break
+            if field in found:
+                break
+
     print(f"[CSV] header  : {header}")
     print(f"[CSV] detected: {found}")
-    print(f"[CSV] final   : {result}")
-    return result
+    return found
 
 def safe_int(raw):
     """تبدیل به عدد صحیح – مقاوم در برابر کاما، فاصله، ارقام فارسی"""
@@ -388,62 +611,119 @@ def safe_int(raw):
         return 0
 
 # ── CSV: خواندن اصلی ────────────────────────────────────────────────────────
-def parse_csv(file_path):
-    """Parse CSV with file name tracking"""
-    from pathlib import Path
-    
-    # Get the file name
-    file_name = Path(file_path).name
-    
-    # نکته مهم: cp1256/windows-1256 تک‌بایتی هستند و روی هر دنبالهٔ بایتی موفق می‌شوند
-    # (هیچ‌وقت UnicodeDecodeError نمی‌دهند)، پس باید آخرین گزینه باشند وگرنه
-    # فایل‌های UTF-8 واقعی به‌اشتباه با آن‌ها دیکود می‌شوند و خروجی illegible/خالی می‌شود
-    encodings = ['utf-8-sig', 'utf-8', 'cp1256']
-    content = None
-    
-    for enc in encodings:
+def _decode_csv_bytes(raw_bytes):
+    """بایت‌های فایل را با بهترین رمزگذاری ممکن به متن تبدیل می‌کند.
+    نکته: cp1256/windows-1256 تک‌بایتی هستند و روی هر دنبالهٔ بایتی موفق می‌شوند
+    (هیچ‌وقت UnicodeDecodeError نمی‌دهند)، پس باید آخرین گزینه باشند وگرنه
+    فایل‌های UTF-8 واقعی به‌اشتباه با آن‌ها دیکود می‌شوند و خروجی ناخوانا می‌شود."""
+    for enc in ('utf-8-sig', 'utf-8', 'cp1256'):
         try:
-            with open(file_path, 'r', encoding=enc) as f:
-                content = f.read()
-                break
-        except (UnicodeDecodeError, FileNotFoundError):
+            return raw_bytes.decode(enc), enc
+        except UnicodeDecodeError:
             continue
-    
-    if not content:
-        return []
-    
-    lines = content.strip().split('\n')
-    if len(lines) < 2:
-        return []
-    
-    reader = csv.reader(lines, delimiter=';')
-    rows = list(reader)
-    header = rows[0]
-    
+        except Exception:
+            continue
+    return raw_bytes.decode('cp1256', errors='replace'), 'cp1256'
+
+def _detect_delimiter(content):
+    sample = content[:8192]
+    try:
+        return csv.Sniffer().sniff(sample, delimiters=';,\t').delimiter
+    except Exception:
+        # اگر Sniffer مطمئن نبود، پرتکرارترین جداکنندهٔ سطر اول
+        first_line = sample.splitlines()[0] if sample.splitlines() else sample
+        counts = {d: first_line.count(d) for d in (';', ',', '\t')}
+        best = max(counts, key=counts.get)
+        return best if counts[best] else ';'
+
+def parse_csv_meta(file_path):
+    """CSV را می‌خواند و (products, meta) برمی‌گرداند.
+    meta شامل هدر، ستون‌های تشخیص‌داده‌شده، رمزگذاری و تعداد سطرهاست.
+    در صورت نبود ستون‌های ضروری CsvFormatError می‌دهد تا آپلود نامعتبر
+    جای فایل سالم قبلی را نگیرد."""
+    from pathlib import Path
+
+    file_name = Path(file_path).name
+    try:
+        with open(file_path, 'rb') as f:
+            raw_bytes = f.read()
+    except FileNotFoundError:
+        return [], {"filename": file_name, "missing": True}
+
+    if not raw_bytes.strip():
+        raise CsvFormatError("فایل CSV خالی است")
+
+    content, encoding = _decode_csv_bytes(raw_bytes)
+    content = content.lstrip('\ufeff')
+    delimiter = _detect_delimiter(content)
+
+    # io.StringIO (به‌جای split('\n')) تا فیلدهای چندخطی داخل "..." هم درست خوانده شوند
+    reader = csv.reader(io.StringIO(content), delimiter=delimiter)
+    rows = [r for r in reader if any((c or '').strip() for c in r)]
+    if len(rows) < 2:
+        raise CsvFormatError("فایل CSV فقط یک سطر (یا کمتر) دارد؛ هدر و حداقل یک کالا لازم است")
+
+    header = [str(c).strip() for c in rows[0]]
     col_idx = detect_columns(header)
+    missing = [COL_TITLES[k] for k in REQUIRED_COLS if k not in col_idx]
+    if missing:
+        raise CsvFormatError(
+            "این ستون‌ها در هدر CSV پیدا نشدند: " + "، ".join(missing) +
+            " | هدر خوانده‌شده: " + " ، ".join(h.strip() for h in header if h.strip())
+        )
+
     min_cols = max(col_idx.values()) + 1
-    
     products = []
+    skipped = 0
     for row in rows[1:]:
         if len(row) < min_cols:
+            skipped += 1
             continue
-        
-        code = row[col_idx['code']].strip()
-        if not code or not code.isdigit():
+
+        code_raw = str(row[col_idx['code']]).strip()
+        code = safe_int(code_raw)
+        if not code:
+            # ردیف‌های جمع/عنوان/خالی کد معتبر ندارند
+            skipped += 1
             continue
-        
+
         try:
-            products.append({
-                'code': int(code),
-                'name': row[col_idx['name']].strip(),
-                'stock': safe_int(row[col_idx['stock']]),
-                'price': safe_int(row[col_idx['price']]) / 10,
-                'source_file': file_name  # ← این خط را اضافه کن
-            })
+            name = str(row[col_idx['name']]).strip()
+            stock = safe_int(row[col_idx['stock']])
+            price = safe_int(row[col_idx['price']]) / 10  # ریال → تومان
         except (ValueError, IndexError):
+            skipped += 1
             continue
-    
-    return products
+
+        products.append({
+            'code': code,
+            'name': name,
+            'stock': stock,
+            'price': price,
+            'source_file': file_name,
+        })
+
+    meta = {
+        "filename": file_name,
+        "encoding": encoding,
+        "delimiter": delimiter,
+        "header": header,
+        "columns": col_idx,
+        "row_count": len(products),
+        "skipped_rows": skipped,
+        "parsed_at": time.time(),
+    }
+    return products, meta
+
+def parse_csv(file_path):
+    """سازگار با کدهای قبلی: فقط لیست کالاها را برمی‌گرداند.
+    فایل نامعتبر/نبود فایل → لیست خالی (بدون کرش)."""
+    try:
+        products, _meta = parse_csv_meta(file_path)
+        return products
+    except CsvFormatError as e:
+        print(f"[CSV] {file_path}: {e}")
+        return []
 
 # ── csv_diff ────────────────────────────────────────────────────────────────
 def csv_diff(new_p):
@@ -472,6 +752,12 @@ def csv_diff(new_p):
     return r
 
 # ── routes ──────────────────────────────────────────────────────────────────
+@app.route('/api/app-config')
+def app_config():
+    """تنظیمات غیرمحرمانه برای فرانت‌اند (آدرس سایت برای لینک‌های «مشاهده در سایت»)."""
+    return jsonify({"site_base": SITE_BASE, "wc_url": WC_URL, "wp_username": WP_USERNAME})
+
+
 @app.route('/')
 def index(): return send_from_directory(APP_DIR, 'index.html')
 
@@ -486,19 +772,58 @@ def serve_font(filename):
 @app.route('/api/brands')
 def get_brands(): return jsonify(jload(BRANDS_FILE, []))
 @app.route('/api/brands', methods=['POST'])
-def save_brands(): jsave(BRANDS_FILE, request.json); return jsonify({"status":"success"})
+def save_brands():
+    data = request.get_json(silent=True)
+    if not isinstance(data, list):
+        return jsonify({"status": "error", "message": "دادهٔ برندها باید آرایه باشد"}), 400
+    jsave(BRANDS_FILE, data)
+    return jsonify({"status":"success"})
 @app.route('/api/custom-categories')
 def get_custom_cats(): return jsonify(jload(CUSTOM_CATS, []))
 @app.route('/api/custom-categories', methods=['POST'])
-def save_custom_cats(): jsave(CUSTOM_CATS, request.json); return jsonify({"status":"success"})
+def save_custom_cats():
+    data = request.get_json(silent=True)
+    if not isinstance(data, list):
+        return jsonify({"status": "error", "message": "دادهٔ دسته‌ها باید آرایه باشد"}), 400
+    jsave(CUSTOM_CATS, data)
+    return jsonify({"status":"success"})
 
 @app.route('/api/get-mapping')
 def get_mapping(): return jsonify(jload(MAPPING_FILE, {}))
 @app.route('/api/save-mapping', methods=['POST'])
-def save_mapping(): jsave(MAPPING_FILE, request.json); return jsonify({"status":"success"})
+def save_mapping():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status":"error","message":"دادهٔ mapping باید آبجکت باشد"}), 400
+    # اعتبارسنجی ساده: هر مقدار باید عدد یا {product_id,...} باشد
+    clean = {}
+    for code, val in data.items():
+        if isinstance(val, dict):
+            pid = val.get("product_id") or val.get("id")
+            if not pid:
+                continue
+            clean[str(code)] = {
+                "product_id": pid,
+                "variation_id": val.get("variation_id") or None,
+                "display_name": val.get("display_name", ""),
+            }
+        elif val:
+            clean[str(code)] = val
+    old_mapping = jload(MAPPING_FILE, {})
+    if isinstance(old_mapping, dict) and old_mapping:
+        try:
+            jsave(MAPPING_FILE + ".bak", old_mapping)
+        except Exception as e:
+            print(f"mapping backup: {e}")
+    jsave(MAPPING_FILE, clean)
+    return jsonify({"status":"success", "count": len(clean)})
 
 @app.route('/api/csv-columns')
-def csv_columns(): return jsonify(jload(CSV_COLS_FILE, {"message":"هنوز CSV آپلود نشده"}))
+def csv_columns():
+    data = jload(CSV_COLS_FILE, None)
+    if not data:
+        return jsonify({"message":"هنوز CSV آپلود نشده"})
+    return jsonify(data)
 
 @app.route('/api/csv-state')
 def csv_state(): return jsonify(jload(CSV_STATE_FILE, {"source_filename":"", "uploaded_at":None, "diff":None}))
@@ -521,11 +846,12 @@ def save_csv_state():
 def api_products():
     mapping     = jload(MAPPING_FILE, {})
     drafts      = jload(DRAFTS_FILE, [])
-    draft_codes = {d.get('mahak_code','') for d in drafts}
+    # کدها در پیش‌نویس‌ها گاهی رشته و گاهی عدد ذخیره شده‌اند؛ مقایسه باید متنی باشد
+    draft_codes = {str(d.get('mahak_code') or d.get('sku') or '').strip() for d in drafts if isinstance(d, dict)}
     products    = parse_csv(PRODUCTS_CSV)
     for p in products:
         attach_mapping(p, mapping)
-        p['has_local_draft'] = p['code'] in draft_codes
+        p['has_local_draft'] = str(p['code']) in draft_codes
     return jsonify({"products": products, "total": len(products)})
 
 @app.route('/api/upload-csv', methods=['POST'])
@@ -537,19 +863,48 @@ def upload_csv():
         if not f.filename.lower().endswith('.csv'):
             return jsonify({"status":"error","message":"فرمت باید CSV باشد"}), 400
 
+        # ۱) فایل جدید در مسیر موقت ذخیره و «اعتبارسنجی» می‌شود.
+        #    قبلاً فایل مستقیم روی file1.csv نوشته می‌شد؛ اگر کاربر اشتباهاً فایل
+        #    نامربوط آپلود می‌کرد، لیست کالاها و مبنای سینک کاملاً از بین می‌رفت.
+        tmp_path = PRODUCTS_CSV + ".upload"
+        f.save(tmp_path)
+        try:
+            new_p, csv_meta = parse_csv_meta(tmp_path)
+        except CsvFormatError as e:
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+            return jsonify({"status": "error", "message": f"فایل CSV پذیرفته نشد: {e}"}), 400
+        if not new_p:
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+            return jsonify({"status": "error", "message": "هیچ کالای معتبری در فایل CSV پیدا نشد؛ فایل قبلی حفظ شد"}), 400
+
+        # ۲) حالا که فایل سالم است، اسنپ‌شات قبلی گرفته و فایل جدید جایگزین می‌شود
         if os.path.exists(PRODUCTS_CSV):
             jsave(PREV_SNAPSHOT, parse_csv(PRODUCTS_CSV))
+        os.replace(tmp_path, PRODUCTS_CSV)
 
-        f.save(PRODUCTS_CSV)
         _state = jload(CSV_STATE_FILE, {})
         _state.update({
         "source_filename": f.filename,
         "uploaded_at": time.time(),
-        "saved_as": os.path.basename(PRODUCTS_CSV)
+        "saved_as": os.path.basename(PRODUCTS_CSV),
+        "row_count": len(new_p),
+        "encoding": csv_meta.get("encoding"),
         })
+        csv_meta["filename"] = f.filename          # نام اصلی فایل کاربر (نه مسیر موقت)
+        csv_meta["saved_as"] = os.path.basename(PRODUCTS_CSV)
         jsave(CSV_STATE_FILE, _state)
+        # ستون‌های تشخیص‌داده‌شده را ذخیره کن (قبلاً CSV_COLS_FILE هیچ‌وقت نوشته نمی‌شد
+        # و /api/csv-columns همیشه می‌گفت «هنوز CSV آپلود نشده»)
+        jsave(CSV_COLS_FILE, csv_meta)
+        cache_clear("upload-csv")
 
-
+        # new_p را از فایل نهایی می‌خوانیم (منبع حقیقت همان فایل ذخیره‌شده است)
         new_p = parse_csv(PRODUCTS_CSV)
         diff = csv_diff(new_p)
         jsave(CSV_DIFF_FILE, {"diff": diff, "ts": time.time(), "fname": f.filename})
@@ -570,18 +925,7 @@ def upload_csv():
         # و درخواست HTTP را کاملاً فریز می‌کند)، sync در یک ترد پس‌زمینه اجرا می‌شود و
         # پاسخ آپلود فوراً برمی‌گردد. فرانت‌اند وضعیت را از /api/upload-sync-status می‌خواند.
         report = None
-        try:
-            # import داخل try تا نبودن ماژول tasks یا عدم دسترسی به Celery/Redis
-            # باعث خطای 500 نشود و مستقیماً به حالت background برگردیم
-            from tasks import sync_mapped_stocks_task
-            task = sync_mapped_stocks_task.delay(products_to_sync)
-            sync_mode = 'async'
-            task_id = task.id
-        except Exception as broker_err:
-            app.logger.warning(f"Celery broker unavailable, running sync in background thread: {broker_err}")
-            _start_background_csv_sync(products_to_sync)
-            sync_mode = 'background'
-            task_id = None
+        sync_mode, task_id = start_csv_sync(products_to_sync)
 
         # پاسخ فوری
         sync_word = {"async": "sync در پس‌زمینه (Celery) شروع شد", "background": "sync در پس‌زمینه شروع شد؛ وضعیت از /api/upload-sync-status قابل پیگیری است"}.get(sync_mode, "sync انجام شد")
@@ -617,9 +961,13 @@ def sync_status(task_id):
     بررسی وضعیت یک تسک Celery
     """
     # import داخل تابع برای جلوگیری از circular import
-    from celery.result import AsyncResult
-    from celery_app import celery
-    
+    try:
+        from celery.result import AsyncResult
+        from celery_app import celery
+    except Exception as e:
+        return jsonify({"status": "error",
+                        "message": f"Celery در این نصب فعال نیست ({e})؛ سینک در ترد پس‌زمینه انجام می‌شود"}), 503
+
     task = AsyncResult(task_id, app=celery)
     
     if task.state == 'PENDING':
@@ -743,13 +1091,24 @@ def normalize_site_product(p, prefetched_variations=None):
 
 
 def fetch_products_with_fallback(params):
+    """محصولات یک صفحه را می‌گیرد. اگر صفحهٔ اولِ بدون فیلتر خالی بود (بعضی نصب‌های
+    ووکامرس با status=any نتیجه نمی‌دهند) همهٔ وضعیت‌ها را جدا می‌گیرد.
+    نکته: قبلاً این fallback برای هر صفحهٔ خالی (حتی صفحهٔ ۹۹۹ یا صفحهٔ دوم یک فروشگاه
+    با یک صفحه محصول) هم اجرا می‌شد و صدها درخواست اضافه می‌زد."""
     resp=wc().get("products",params=params)
     items=resp.json()
     if not isinstance(items, list):
         raise RuntimeError(items.get('message', str(items)) if isinstance(items, dict) else str(items))
-    tp=int(resp.headers.get('X-WP-TotalPages',1) or 1)
-    tot=int(resp.headers.get('X-WP-Total',len(items)) or len(items))
-    if items or params.get('search') or params.get('category') or params.get('status') not in (None,'','any'):
+    try:
+        tp=int(resp.headers.get('X-WP-TotalPages',1) or 1)
+    except (TypeError, ValueError):
+        tp=1
+    try:
+        tot=int(resp.headers.get('X-WP-Total',len(items)) or len(items))
+    except (TypeError, ValueError):
+        tot=len(items)
+    has_filter = bool(params.get('search') or params.get('category')) or params.get('status') not in (None,'','any')
+    if items or has_filter or int(params.get('page', 1) or 1) > 1:
         return items,tp,tot
     seen={}
     for product_status in ('publish','draft','pending','private'):
@@ -782,7 +1141,11 @@ def site_brands():
 @app.route('/api/site-products')
 def site_products():
     cat=request.args.get('category_id',''); q=request.args.get('search','')
-    pg=int(request.args.get('page',1)); pp=int(request.args.get('per_page',20))
+    try:
+        pg=max(1, int(request.args.get('page', 1)))
+        pp=min(max(1, int(request.args.get('per_page', 20))), 100)
+    except (TypeError, ValueError):
+        pg, pp = 1, 20
     status=request.args.get('status','any')
     prm={"page":pg,"per_page":pp}
     if cat: prm["category"]=cat
@@ -802,8 +1165,12 @@ def site_products():
 @app.route('/api/site-products-flat')
 def site_products_flat():
     try:
-        page = int(request.args.get('page', 1))
-        per_page = min(int(request.args.get('per_page', 20)), 50)
+        try:
+            page = max(1, int(request.args.get('page', 1)))
+            per_page = min(max(1, int(request.args.get('per_page', 20))), 50)
+        except (TypeError, ValueError):
+            return jsonify({"status": "error", "message": "page/per_page نامعتبر است",
+                            "products": [], "has_more": False}), 400
         search = request.args.get('search', '').strip()
         category_id = request.args.get('category_id', '').strip()
         include_variations = request.args.get('include_variations', '0') == '1'
@@ -886,6 +1253,9 @@ def site_product_variations(pid):
         if cached is not None:
             return jsonify(cached)
         vars_=wc().get(f"products/{pid}/variations",params={"per_page":100}).json()
+        if not isinstance(vars_, list):
+            msg = vars_.get('message', str(vars_)) if isinstance(vars_, dict) else str(vars_)
+            return jsonify({"status":"error","message":msg,"variations":[]}), 502
         result=[]
         for v in vars_:
             attr_str=', '.join([f"{a['name']}: {a['option']}" for a in v.get('attributes',[])])
@@ -941,8 +1311,12 @@ def upload_image():
 
 @app.route('/api/update-site-product', methods=['POST'])
 def update_site_product():
-    d=request.json or {}; pid=d.get('id'); vid=d.get('variation_id')
-    upd={}
+    d = request.get_json(silent=True) or {}
+    pid = d.get('id'); vid = d.get('variation_id')
+    if not pid:
+        return jsonify({"status": "error", "message": "شناسه محصول ارسال نشده"}), 400
+    upd = {}
+    var_errors = []
     manage_stock_flag = d.get('manage_stock')
     if manage_stock_flag is False:
         # مدیریت موجودی خاموش: به‌جای عدد دقیق، فقط وضعیت کلی (موجود/ناموجود/پیش‌سفارش) ثبت می‌شود
@@ -1002,36 +1376,49 @@ def update_site_product():
         variations = d.get('variations')
         if isinstance(variations, list) and variations:
             for var in variations:
+                if not isinstance(var, dict):
+                    continue
                 var_id = var.get('id')
                 var_upd = {}
-                if var.get('manage_stock') is False:
-                    var_upd['manage_stock'] = False
-                    if var.get('stock_status'):
-                        var_upd['stock_status'] = var.get('stock_status')
-                elif var.get('stock_quantity') is not None:
-                    var_upd['manage_stock'] = True
-                    var_upd['stock_quantity'] = int(var['stock_quantity'])
-                if 'price' in var and var['price']:
-                    var_upd['regular_price'] = str(var['price'])
-                if 'sale_price' in var:
-                    var_upd['sale_price'] = str(var['sale_price']) if var['sale_price'] else ''
-                if 'sku' in var and var['sku']:
-                    var_upd['sku'] = str(var['sku'])
-                if 'status' in var:
-                    var_upd['status'] = var['status']
+                try:
+                    if var.get('manage_stock') is False:
+                        var_upd['manage_stock'] = False
+                        if var.get('stock_status'):
+                            var_upd['stock_status'] = var.get('stock_status')
+                    elif var.get('stock_quantity') is not None:
+                        var_upd['manage_stock'] = True
+                        var_upd['stock_quantity'] = safe_int(var.get('stock_quantity'))
+                    if var.get('price'):
+                        var_upd['regular_price'] = str(var['price'])
+                    if 'sale_price' in var:
+                        var_upd['sale_price'] = str(var['sale_price']) if var['sale_price'] else ''
+                    if var.get('sku'):
+                        var_upd['sku'] = str(var['sku'])
+                    if var.get('status'):
+                        var_upd['status'] = var['status']
+                except Exception as e:
+                    var_errors.append({"variation_id": var_id, "message": str(e)})
+                    continue
 
                 try:
                     if var_id:
                         # به‌روزرسانی واریانت موجود
-                        wc().put(f"products/{pid}/variations/{var_id}", var_upd)
+                        resp_v = wc().put(f"products/{pid}/variations/{var_id}", var_upd)
                     else:
                         # ساخت واریانت جدید — نیاز به attributes دارد
-                        attrs = var.get('attributes', [])
+                        attrs = var.get('attributes') or []
                         if attrs:
                             var_upd['attributes'] = attrs
-                        wc().post(f"products/{pid}/variations", var_upd)
+                        resp_v = wc().post(f"products/{pid}/variations", var_upd)
+                    body_v = resp_v.json()
+                    if getattr(resp_v, 'status_code', 200) >= 400 or (isinstance(body_v, dict) and body_v.get('code')):
+                        var_errors.append({
+                            "variation_id": var_id,
+                            "message": body_v.get('message', 'خطا در ذخیره واریانت') if isinstance(body_v, dict) else str(body_v),
+                        })
                 except Exception as e:
                     print(f"⚠️ Failed to save variation {var_id}: {e}")
+                    var_errors.append({"variation_id": var_id, "message": str(e)})
 
 
         # ─────────────────────────────────────────────────────────────────
@@ -1080,7 +1467,10 @@ def update_site_product():
         if getattr(resp, 'status_code', 200) >= 400 or (isinstance(js, dict) and js.get('code')):
             return jsonify({"ok": False, "error": js.get('message', str(js))}), 400
         
-        CACHE.clear()
+        cache_clear("update-site-product")
+        if var_errors:
+            return jsonify({"status":"success","product":js,"variation_errors":var_errors,
+                            "message": f"محصول ذخیره شد اما {len(var_errors)} واریانت ذخیره نشد"})
         return jsonify({"status":"success","product":js})
     except Exception as e: return jsonify({"status":"error","message":str(e)}),500
 
@@ -1093,12 +1483,16 @@ def get_site_product(product_id):
         prod = wc().get(f"products/{product_id}").json()
         
         # اگر محصول متغیر است، variations را هم بگیر
-        if prod.get('type') == 'variable' and prod.get('variations'):
+        # نکته: قبلاً برای هر واریانت یک درخواست جدا زده می‌شد (N+1)؛ برای محصولی با
+        # ۵۰ واریانت یعنی ۵۰ رفت‌وبرگشت به ووکامرس و تایم‌اوت/خطای ۵۰۰. حالا یک‌جا.
+        if prod.get('type') == 'variable':
             variations_data = []
             default_attrs = prod.get('default_attributes', []) or []
             default_map = build_default_attrs_acceptable_map(default_attrs) if default_attrs else {}
-            for var_id in prod.get('variations', []):
-                var = wc().get(f"products/{product_id}/variations/{var_id}").json()
+            all_vars = wc_get_all(f"products/{product_id}/variations", max_pages=10)
+            for var in all_vars:
+                if not isinstance(var, dict) or not var.get('id'):
+                    continue
                 # نکته مهم: وقتی «مدیریت موجودی» برای این واریانت خاموش است، ووکامرس
                 # مقدار stock_quantity را null برمی‌گرداند (نه اینکه کلید را حذف کند)،
                 # پس var.get('stock_quantity', 0) هیچ‌وقت به این حالت نمی‌رسد و None را
@@ -1146,8 +1540,17 @@ def get_site_product(product_id):
 
 @app.route('/api/sync-selected', methods=['POST'])
 def sync_selected():
+    data = request.get_json(silent=True) or {}
+    items = data.get('products', [])
+    if not isinstance(items, list):
+        return jsonify({"status":"error","message":"products باید آرایه باشد"}),400
     w=wc(); updated=0; failed=[]; skipped=[]; synced=[]
-    for p in request.json.get('products',[]):
+    for p in items:
+        if not isinstance(p, dict):
+            continue
+        if p.get('stock') is None:
+            failed.append({"code":p.get("code"),"name":p.get("name",""),"message":"موجودی ارسال نشده"})
+            continue
         try:
             pid=p.get('mapped_id'); vid=p.get('variation_id')
             pid, vid, resolved = resolve_sync_target(pid, vid)
@@ -1163,6 +1566,8 @@ def sync_selected():
             })
         except Exception as e:
             failed.append({"code":p.get("code"),"name":p.get("name",""),"message":str(e)})
+    if updated:
+        cache_clear("sync-selected")
     return jsonify({"status":"success","updated":updated,"failed":failed,"skipped":skipped,"synced":synced})
 
 @app.route('/api/sync-mapped-products', methods=['POST'])
@@ -1262,8 +1667,17 @@ def site_orders():
     try:
         resp=wc().get("orders",params={"per_page":per,"page":pg,"order":"desc"})
         orders=resp.json()
-        total_pages=int(resp.headers.get('X-WP-TotalPages',1))
-        total_count=int(resp.headers.get('X-WP-Total',0))
+        if not isinstance(orders, list):
+            msg = orders.get('message', str(orders)) if isinstance(orders, dict) else str(orders)
+            return jsonify({"status":"error","message":msg,"orders":[],"page":pg,"per_page":per,
+                            "total":0,"total_pages":1}), 502
+        def _int_header(name, default):
+            try:
+                return int(resp.headers.get(name, default))
+            except (TypeError, ValueError):
+                return default
+        total_pages=_int_header('X-WP-TotalPages',1)
+        total_count=_int_header('X-WP-Total',0)
         regs=jload(MAHAK_REG,{})
         result=[]
         for o in orders:
@@ -1312,21 +1726,36 @@ def site_orders():
                 "shipping_company_name":meta_value(o,'shipping_company_name') or meta_value(o,'_shipping_company_name'),
                 "mahak_registered":regs.get(str(o['id']),{}).get('registered',False)})
         return jsonify({"orders":result,"page":pg,"per_page":per,"total":total_count,"total_pages":total_pages})
-    except Exception as e: print(f"orders: {e}"); return jsonify({"orders":[],"page":1,"per_page":per,"total":0,"total_pages":1})
+    except Exception as e:
+        print(f"orders: {e}")
+        return jsonify({"status":"error","message":str(e),"orders":[],"page":pg,"per_page":per,
+                        "total":0,"total_pages":1}), 502
+
+VALID_ORDER_STATUSES = {"pending", "processing", "on-hold", "completed", "cancelled", "refunded", "failed"}
 
 @app.route('/api/update-order-status', methods=['POST'])
 def update_order_status():
-    d=request.json
+    d = request.get_json(silent=True) or {}
+    order_id = d.get('order_id')
+    status = str(d.get('status') or '').strip()
+    if not order_id:
+        return jsonify({"status": "error", "message": "شناسه سفارش ارسال نشده"}), 400
+    if status not in VALID_ORDER_STATUSES:
+        return jsonify({"status": "error", "message": f"وضعیت سفارش نامعتبر است: {status}"}), 400
     try:
-        wc().put(f"orders/{d['order_id']}",{"status":d['status']})
+        resp = wc().put(f"orders/{order_id}", {"status": status})
+        js = resp.json()
+        if getattr(resp, 'status_code', 200) >= 400 or (isinstance(js, dict) and js.get('code')):
+            return jsonify({"status": "error", "message": js.get('message', 'خطا در تغییر وضعیت')}), 400
         return jsonify({"status":"success"})
-    except Exception as e: return jsonify({"status":"error","message":str(e)}),500
+    except Exception as e:
+        return jsonify({"status":"error","message":str(e)}),500
 
 @app.route('/api/send-tracking-sms', methods=['POST'])
 @app.route('/api/send-post-tracking-code', methods=['POST'])
 @app.route('/api/send-tracking-code', methods=['POST'])
 def send_tracking_sms():
-    d=request.json or {}
+    d=request.get_json(silent=True) or {}
     order_id=str(d.get('order_id') or '').strip()
     tracking=str(d.get('tracking') or '').strip()
     provider=str(d.get('provider') or '').strip()
@@ -1351,10 +1780,18 @@ def send_tracking_sms():
 
 @app.route('/api/mahak-registration', methods=['POST'])
 def mahak_reg():
-    d=request.json; oid=str(d.get('order_id'))
-    regs=jload(MAHAK_REG,{})
-    regs[oid]={"registered":d.get('registered',True),"registered_at":time.strftime('%Y-%m-%d %H:%M:%S'),"note":d.get('note','')}
-    jsave(MAHAK_REG,regs); return jsonify({"status":"success"})
+    d = request.get_json(silent=True) or {}
+    oid = str(d.get('order_id') or '').strip()
+    if not oid:
+        return jsonify({"status": "error", "message": "شناسه سفارش ارسال نشده"}), 400
+    regs = jload(MAHAK_REG, {})
+    if not isinstance(regs, dict):
+        regs = {}
+    regs[oid] = {"registered": bool(d.get('registered', True)),
+                 "registered_at": time.strftime('%Y-%m-%d %H:%M:%S'),
+                 "note": d.get('note', '')}
+    jsave(MAHAK_REG, regs)
+    return jsonify({"status":"success"})
 
 @app.route('/api/mahak-registrations')
 def get_mahak_regs(): return jsonify(jload(MAHAK_REG,{}))
@@ -1364,65 +1801,149 @@ def get_drafts(): return jsonify(jload(DRAFTS_FILE,[]))
 
 @app.route('/api/local-drafts', methods=['POST'])
 def add_draft():
-    drafts=jload(DRAFTS_FILE,[]); d=request.json
-    d['draft_id']=str(int(time.time()*1000)); d['created_at']=time.strftime('%Y-%m-%d %H:%M:%S')
-    drafts.append(d); jsave(DRAFTS_FILE,drafts)
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict) or not str(d.get('name') or '').strip():
+        return jsonify({"status": "error", "message": "نام محصول برای پیش‌نویس الزامی است"}), 400
+    drafts = jload(DRAFTS_FILE, [])
+    if not isinstance(drafts, list):
+        drafts = []
+    d['draft_id'] = str(int(time.time() * 1000))
+    d['created_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
+    drafts.append(d)
+    jsave(DRAFTS_FILE, drafts)
     return jsonify({"status":"success","draft_id":d['draft_id']})
 
 @app.route('/api/local-drafts/<did>', methods=['PUT'])
 def update_draft(did):
-    drafts=jload(DRAFTS_FILE,[])
-    for i,d in enumerate(drafts):
-        if d['draft_id']==did: drafts[i].update(request.json); jsave(DRAFTS_FILE,drafts); return jsonify({"status":"success"})
-    return jsonify({"status":"error"}),404
+    patch = request.get_json(silent=True)
+    if not isinstance(patch, dict):
+        return jsonify({"status": "error", "message": "دادهٔ نامعتبر"}), 400
+    drafts = jload(DRAFTS_FILE, [])
+    for i, d in enumerate(drafts):
+        if str(d.get('draft_id')) == str(did):
+            drafts[i].update(patch)
+            jsave(DRAFTS_FILE, drafts)
+            return jsonify({"status": "success"})
+    return jsonify({"status": "error", "message": "پیش‌نویس پیدا نشد"}), 404
 
 @app.route('/api/local-drafts/<did>', methods=['DELETE'])
 def del_draft(did):
-    jsave(DRAFTS_FILE,[d for d in jload(DRAFTS_FILE,[]) if d['draft_id']!=did])
+    drafts = jload(DRAFTS_FILE, [])
+    jsave(DRAFTS_FILE, [d for d in drafts if str(d.get('draft_id')) != str(did)])
     return jsonify({"status":"success"})
+
+def resolve_category_payload(cats):
+    """دسته‌بندی‌های ارسالی فرانت‌اند را به ساختار معتبر ووکامرس تبدیل می‌کند.
+    ووکامرس برای ساخت محصول فقط category.id را می‌پذیرد؛ ارسال {name} باعث می‌شود
+    محصول بی‌دسته ساخته شود (باگ قبلی: دسته‌های جدید بی‌صدا از دست می‌رفتند)."""
+    resolved, missing = [], []
+    for c in (cats or []):
+        if not isinstance(c, dict):
+            continue
+        if c.get("id"):
+            resolved.append({"id": int(c["id"])})
+            continue
+        name = str(c.get("name") or "").strip()
+        if not name:
+            continue
+        try:
+            found = wc().get("products/categories", params={"search": name, "per_page": 100}).json()
+            match = next((x for x in found if str(x.get("name", "")).strip().lower() == name.lower()), None) if isinstance(found, list) else None
+            if match:
+                resolved.append({"id": match["id"]})
+            else:
+                created = wc().post("products/categories", {"name": name}).json()
+                if isinstance(created, dict) and created.get("id"):
+                    resolved.append({"id": created["id"]})
+                else:
+                    missing.append(name)
+        except Exception as e:
+            print(f"category resolve '{name}': {e}")
+            missing.append(name)
+    return resolved, missing
 
 @app.route('/api/publish-draft', methods=['POST'])
 def publish_draft():
-    data=request.json; did=data.get('draft_id'); pd=data.get('product_data',{})
-    variations=data.get('variations') or []
-    brand_id=data.get('brand_id') or pd.pop('brand_id',None)
-    brand_payload=[{"id":int(brand_id)}] if brand_id else None
-    if brand_payload: pd['brands']=brand_payload; pd['product_brand']=brand_payload
-    pd['status']='publish' if data.get('publish_now') else 'draft'
+    data = request.get_json(silent=True) or {}
+    did = data.get('draft_id')
+    pd = data.get('product_data') or {}
+    if not isinstance(pd, dict) or not str(pd.get('name') or '').strip():
+        return jsonify({"status": "error", "message": "نام محصول ارسال نشده"}), 400
+    variations = data.get('variations') or []
+    brand_id = data.get('brand_id') or pd.pop('brand_id', None)
+    if brand_id:
+        try:
+            brand_payload = [{"id": int(brand_id)}]
+        except (TypeError, ValueError):
+            brand_payload = None
+        if brand_payload:
+            pd['brands'] = brand_payload
+            pd['product_brand'] = brand_payload
+    else:
+        brand_payload = None
+    pd['status'] = 'publish' if data.get('publish_now') else 'draft'
+
+    category_warnings = []
+    if isinstance(pd.get('categories'), list):
+        resolved_cats, missing_cats = resolve_category_payload(pd['categories'])
+        pd['categories'] = resolved_cats
+        if missing_cats:
+            category_warnings.append("این دسته‌ها ساخته نشدند: " + "، ".join(missing_cats))
+
     try:
-        resp=wc().post("products",pd).json()
+        resp = wc().post("products", pd).json()
         if 'id' in resp:
-            pid=resp['id']
-            if pd.get('type')=='simple':
-                stk=int(pd.get('stock_quantity') or 0)
-                try: wc().put(f"products/{pid}",{"manage_stock":True,"stock_quantity":stk,
-                    "stock_status":"instock" if stk>0 else "outofstock","backorders":"no"})
-                except: pass
+            pid = resp['id']
+            if pd.get('type') == 'simple':
+                stk = safe_int(pd.get('stock_quantity'))
+                try:
+                    wc().put(f"products/{pid}", {"manage_stock":True,"stock_quantity":stk,
+                        "stock_status":"instock" if stk>0 else "outofstock","backorders":"no"})
+                except Exception as e:
+                    print(f"publish stock: {e}")
             if brand_payload:
                 for key in ("brands","product_brand"):
                     try: wc().put(f"products/{pid}",{key:brand_payload})
-                    except: pass
+                    except Exception as e: print(f"publish brand: {e}")
             for field in ('meta_data','images'):
                 if pd.get(field):
                     try: wc().put(f"products/{pid}",{field:pd[field]})
-                    except: pass
-            created_vars=0
-            if pd.get('type')=='variable':
+                    except Exception as e: print(f"publish {field}: {e}")
+            created_vars = 0
+            variation_errors = []
+            if pd.get('type') == 'variable':
                 for v in variations:
                     try:
-                        v["manage_stock"]=True; v["stock_quantity"]=int(v.get("stock_quantity") or 0)
-                        v["stock_status"]="instock" if v["stock_quantity"]>0 else "outofstock"; v["backorders"]="no"
-                        vr=wc().post(f"products/{pid}/variations",v).json()
-                        if 'id' in vr: created_vars+=1
-                    except Exception as e: print(f"variation: {e}")
-            if did: jsave(DRAFTS_FILE,[d for d in jload(DRAFTS_FILE,[]) if d['draft_id']!=did])
-            return jsonify({"status":"success","id":pid,"wc_status":pd['status'],"variations":created_vars})
+                        v["manage_stock"] = True
+                        v["stock_quantity"] = safe_int(v.get("stock_quantity"))
+                        v["stock_status"] = "instock" if v["stock_quantity"] > 0 else "outofstock"
+                        v["backorders"] = "no"
+                        vr_resp = wc().post(f"products/{pid}/variations", v)
+                        vr = vr_resp.json()
+                        if isinstance(vr, dict) and vr.get('id'):
+                            created_vars += 1
+                        else:
+                            variation_errors.append(vr.get('message', 'خطای نامشخص') if isinstance(vr, dict) else str(vr))
+                    except Exception as e:
+                        print(f"variation: {e}")
+                        variation_errors.append(str(e))
+            if did:
+                jsave(DRAFTS_FILE, [d for d in jload(DRAFTS_FILE, []) if str(d.get('draft_id')) != str(did)])
+            cache_clear("publish-draft")
+            msg = "محصول در ووکامرس ساخته شد"
+            if variation_errors:
+                msg += f" اما {len(variation_errors)} واریانت ساخته نشد"
+            if category_warnings:
+                msg += " | " + " | ".join(category_warnings)
+            return jsonify({"status":"success","id":pid,"wc_status":pd['status'],
+                            "variations":created_vars,"variation_errors":variation_errors,
+                            "warnings":category_warnings,"message":msg})
         return jsonify({"status":"error","message":resp.get('message','خطا'),"wc_code":resp.get('code','')}),400
     except Exception as e: return jsonify({"status":"error","message":str(e)}),500
 @app.route('/api/toggle-special-sale', methods=['POST'])
 def toggle_special_sale():
     try:
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         pid = data.get('id')
         vid = data.get('variation_id')
         if not pid:
@@ -1441,6 +1962,7 @@ def toggle_special_sale():
         except Exception:
             body = {}
         if 200 <= resp.status_code < 300:
+            cache_clear("toggle-special-sale")
             return jsonify({"status":"success","special_sale":new_status,"id":pid,"variation_id":vid,"wc":body})
         return jsonify({"status":"error","message":body.get('message','خطا در آپدیت ووکامرس'),"wc":body}),400
     except Exception as e:
@@ -1449,7 +1971,7 @@ def toggle_special_sale():
 @app.route('/api/update-product-stock', methods=['POST'])
 def update_product_stock():
     try:
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         product_id = data.get('id')
         variation_id = data.get('variation_id')
         stock = data.get('stock')
@@ -1477,6 +1999,7 @@ def update_product_stock():
         except Exception:
             body = {}
         if 200 <= resp.status_code < 300:
+            cache_clear("update-product-stock")
             return jsonify({"status":"ok","id":product_id,"variation_id":variation_id,"stock":stock,"wc":body})
         return jsonify({"status":"error","message":body.get('message','خطا در آپدیت موجودی ووکامرس'),"wc":body}),400
     except Exception as e:
@@ -1485,7 +2008,7 @@ def update_product_stock():
 @app.route('/api/update-product-price', methods=['POST'])
 def update_product_price():
     try:
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         product_id = data.get('id')
         variation_id = data.get('variation_id')
         regular_price = data.get('regular_price')
@@ -1509,6 +2032,7 @@ def update_product_price():
         except Exception:
             body = {}
         if 200 <= resp.status_code < 300:
+            cache_clear("update-product-price")
             return jsonify({"status":"ok","id":product_id,"variation_id":variation_id,"wc":body})
         return jsonify({"status":"error","message":body.get('message','خطا در آپدیت قیمت ووکامرس'),"wc":body}),400
     except Exception as e:
@@ -1516,7 +2040,6 @@ def update_product_price():
 
 @app.route('/api/get-all-products', methods=['GET'])
 def get_all_products():
-    print("✅ ROUTE REGISTERED!")
     """برگرداندن تمام محصولات از CSV"""
     try:
         products = parse_csv(PRODUCTS_CSV)
@@ -1536,7 +2059,15 @@ def sync_batch():
         
         all_products = parse_csv(PRODUCTS_CSV)
         products_dict = {p['code']: p for p in all_products}
-        batch_full = [products_dict[p['code']] for p in batch_products if p['code'] in products_dict]
+        batch_full = []
+        for p in batch_products:
+            if not isinstance(p, dict):
+                continue
+            code = safe_int(p.get('code')) if p.get('code') is not None else 0
+            if code in products_dict:
+                batch_full.append(products_dict[code])
+        if not batch_full:
+            return jsonify({'status': 'error', 'message': 'هیچ کالای معتبری در لیست نبود'}), 400
         
         report = sync_mapped_stocks(batch_full)
         
@@ -1553,7 +2084,16 @@ def sync_batch():
 
 
 if __name__ == '__main__':
-    import webbrowser, threading
-    threading.Thread(target=lambda: (time.sleep(1.4), webbrowser.open('http://127.0.0.1:5000')), daemon=True).start()
-    print("=" * 50); print("  پنل مدیریت جهیزیه لوکس"); print("  http://127.0.0.1:5000"); print("=" * 50)
-    app.run(debug=False, port=5000, host='127.0.0.1', threaded=True)
+    import webbrowser
+    try:
+        _port = int(cfg("port", default="5000"))
+    except (TypeError, ValueError):
+        _port = 5000
+    _host = cfg("host", default="127.0.0.1")
+    _debug = str(cfg("debug", default="0")).lower() in ("1", "true", "yes", "on")
+    _open = str(cfg("open_browser", default="1")).lower() not in ("0", "false", "no", "off")
+    _panel_url = f"http://127.0.0.1:{_port}"
+    if _open and not os.environ.get("WERKZEUG_RUN_MAIN"):
+        threading.Thread(target=lambda: (time.sleep(1.4), webbrowser.open(_panel_url)), daemon=True).start()
+    print("=" * 50); print("  پنل مدیریت جهیزیه لوکس"); print("  " + _panel_url); print("=" * 50)
+    app.run(debug=_debug, port=_port, host=_host, threaded=True)

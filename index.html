@@ -362,15 +362,16 @@ select.form-input option{background:#fff}
  <!-- ========== TAB: انبار محک ========== -->
  <div id="mahak-tab" class="tab-content active">
   <div class="control-box">
-   <div class="csv-upload-zone" onclick="document.getElementById('csvFileInput').click()">
+   <div class="csv-upload-zone" id="csvDropZone" onclick="document.getElementById('csvFileInput').click()">
     <div class="zone-icon">📂</div>
     <div>
      <div class="zone-text">بارگذاری فایل CSV جدید از محک</div>
-     <div class="zone-sub" id="csvStatusText">فایل file1.csv را اینجا بکشید یا کلیک کنید</div>
+     <div class="zone-sub" id="csvStatusText">فایل CSV را اینجا بکشید یا کلیک کنید</div>
     </div>
     <button class="btn btn-link" style="margin-right:auto;" onclick="event.stopPropagation();document.getElementById('csvFileInput').click()">انتخاب فایل</button>
     <input type="file" id="csvFileInput" accept=".csv" style="display:none;" onchange="uploadCSV(this)">
    </div>
+   <div id="csvFileInfo" style="margin-top:10px;font-size:12px;color:var(--text-faint);font-weight:700">آخرین CSV: هنوز فایلی ثبت نشده</div>
    <div class="search-row">
     <input type="text" id="mahakSearch" class="search-input" placeholder="🔍 جستجو در نام کالا یا کد محک...">
     <select id="mahakMappingFilter" class="search-input" style="flex:0 0 170px">
@@ -812,7 +813,8 @@ select.form-input option{background:#fff}
 
 <script>
 // ===== globals =====
-const SITE_BASE = 'https://jluxe.ir';
+let SITE_BASE = 'https://jluxe.ir';  // آدرس واقعی از /api/app-config خوانده و جایگزین می‌شود
+fetch('/api/app-config').then(r=>r.json()).then(c=>{if(c&&c.site_base)SITE_BASE=String(c.site_base).replace(/\/$/,'');}).catch(()=>{});
 let allMahakProducts=[], mahakFiltered=[], mahakPage=1;
 const MAHAK_PER_PAGE=25;
 let allOrders=[], activeStatus='';
@@ -953,8 +955,9 @@ function switchTab(name,el){
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById(name+'-tab').classList.add('active');
 	  if(el)el.classList.add('active');
-	  if(name==='mahak') loadMahakProducts();
+	  if(name==='mahak'){ loadMahakProducts(); loadCsvState(); }
 	  if(name==='csvchanges') renderStoredCsvDiff();
+loadCsvState();
 	  if(name==='mapping') initMappingTab();
   if(name==='products'){loadSiteCategories();fetchSiteProducts();loadLocalDrafts();}
   if(name==='orders') loadOrders();
@@ -977,7 +980,7 @@ function uploadCSV(input){
   csvUploadBusy=true;
   const fd=new FormData();
   fd.append('file',file);
-  document.getElementById('csvStatusText').textContent='⏳ در حال آپلود...';
+  document.getElementById('csvStatusText').textContent='⏳ در حال آپلود و مقایسه...';
   fetch('/api/upload-csv',{method:'POST',body:fd})
     .then(r=>r.json())
     .then(d=>{
@@ -985,20 +988,50 @@ function uploadCSV(input){
         showToast('✅ '+d.message);
         refreshCsvStateBanner(d.csv_state || {source_filename: file.name, uploaded_at: Date.now()/1000});
         loadMahakProducts();
+        // گزارش تغییرات CSV: ذخیره در مرورگر + تب تغییرات + پاپ‌آپ خلاصه
+        saveDiffToStorage(d.diff, d.source_filename);
+        renderCsvDiffTab(d.diff, Date.now(), d.source_filename);
+        setTimeout(()=>showCsvDiff(d.diff), 600);
         document.getElementById('csvStatusText').textContent='✅ '+d.message;
         if(d.sync_mode==='background'){
           pollUploadSyncStatus(()=>{csvUploadBusy=false;});
+        } else if(d.sync_mode==='async' && d.task_id){
+          pollSyncTask(d.task_id, ()=>{csvUploadBusy=false;});
         } else {
           csvUploadBusy=false;
         }
       } else {
-        showToast('❌ '+d.message,'error');
-        document.getElementById('csvStatusText').textContent='❌ خطا در آپلود';
+        showToast('❌ '+(d.message||'خطا در آپلود'),'error');
+        document.getElementById('csvStatusText').textContent='❌ '+(d.message||'خطا در آپلود');
         csvUploadBusy=false;
       }
     }).catch(()=>{showToast('❌ خطا در اتصال','error');csvUploadBusy=false;});
   input.value='';
 }
+
+// پشتیبانی واقعی از Drag & Drop روی ناحیهٔ آپلود (قبلاً متن «بکشید» نمایش داده می‌شد
+// ولی هیچ هندلری وجود نداشت و مرورگر فایل را باز می‌کرد)
+function setupCsvDropZone(){
+  const zone=document.getElementById('csvDropZone');
+  const input=document.getElementById('csvFileInput');
+  if(!zone||!input)return;
+  ['dragenter','dragover'].forEach(ev=>zone.addEventListener(ev,e=>{
+    e.preventDefault();e.stopPropagation();
+    zone.style.borderColor='var(--accent)';zone.style.background='var(--accent-soft)';
+  }));
+  ['dragleave','drop'].forEach(ev=>zone.addEventListener(ev,e=>{
+    e.preventDefault();e.stopPropagation();
+    zone.style.borderColor='';zone.style.background='';
+  }));
+  zone.addEventListener('drop',e=>{
+    const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+    if(!f)return;
+    if(!/\.csv$/i.test(f.name)){showToast('⚠️ فقط فایل CSV مجاز است','error');return;}
+    const dt=new DataTransfer();dt.items.add(f);input.files=dt.files;
+    uploadCSV(input);
+  });
+}
+setupCsvDropZone();
 
 // همگام‌سازی موجودی پس از آپلود CSV (وقتی Celery در دسترس نیست) در پس‌زمینه روی سرور
 // اجرا می‌شود؛ این تابع وضعیتش را هر ۲ ثانیه چک می‌کند تا کاربر پیشرفت واقعی را ببیند
@@ -1035,6 +1068,11 @@ function pollUploadSyncStatus(onDone){
 }
 
 // ===== Mahak tab =====
+// وضعیت آخرین CSV (نام فایل/زمان آپلود/آخرین سینک) در بنر زیر ناحیهٔ آپلود
+function loadCsvState(){
+  fetch('/api/csv-state').then(r=>r.json()).then(d=>refreshCsvStateBanner(d||{})).catch(()=>{});
+}
+
 function loadMahakProducts(){
   document.getElementById('mahakBody').innerHTML='<tr><td colspan="7" class="empty-state">🔄 بارگذاری...</td></tr>';
   fetch('/api/products').then(r=>r.json()).then(data=>{
@@ -1042,7 +1080,7 @@ function loadMahakProducts(){
     // مرج mapping ذخیره‌شده و local drafts
     allMahakProducts.forEach(p=>{
       applyProductMapping(p);
-      p.has_local_draft=allDrafts.some(d=>d.sku===p.code||d.mahak_code===p.code);
+      p.has_local_draft=allDrafts.some(d=>String(d.sku)===String(p.code)||String(d.mahak_code)===String(p.code));
     });
     mahakFiltered=[...allMahakProducts];
     mahakPage=1;
@@ -1075,14 +1113,14 @@ function renderMahakTable(){
       <td><input type="checkbox" class="checkbox mahak-check" value="${prod.code}" data-idx="${idx}" onclick="event.stopPropagation()"></td>
       <td><span class="badge badge-sku">${prod.code}</span></td>
       <td>
-        <span class="product-name">${prod.name}</span>
-        ${prod.index?`<div style="font-size:11px;color:var(--text-faint)">${prod.index}</div>`:''}
+        <span class="product-name">${escapeHtml(prod.name)}</span>
+        ${prod.index?`<div style="font-size:11px;color:var(--text-faint)">${escapeHtml(prod.index)}</div>`:''}
       </td>
       <td><span class="badge badge-stock">${prod.stock} عدد</span></td>
       <td><span class="price">${(prod.price||0).toLocaleString('fa-IR')} ت</span></td>
       <td>
         ${isMapped
-          ?`<span class="badge-mapped">✅ ${prod.mapped_name||prod.mapped_id}</span>`
+          ?`<span class="badge-mapped">✅ ${escapeHtml(prod.mapped_name||prod.mapped_id)}</span>`
           :isDrafted
             ?`<span class="badge-draft-local">📝 پیش‌نویس محلی</span>`
             :`<span class="badge-unmapped">❌ بدون اتصال</span>`}
@@ -1174,10 +1212,10 @@ function saveDraftLocally(){
       btn.disabled=false;btn.textContent='💾 ذخیره به عنوان پیش‌نویس محلی';
       if(d.status==='success'){
         showToast(`✅ "${name}" در پیش‌نویس‌های محلی ذخیره شد`);
+        // آپدیت آرایه محک (قبل از بستن پاپ‌آپ که مرجع را null می‌کند)
+        if(currentDraftProduct)currentDraftProduct.has_local_draft=true;
         closeDraftPopup();
         loadLocalDrafts();
-        // آپدیت آرایه محک
-        if(currentDraftProduct)currentDraftProduct.has_local_draft=true;
         renderMahakTable();
       } else showToast('❌ خطا در ذخیره','error');
     }).catch(()=>{btn.disabled=false;showToast('❌ خطا در اتصال','error');});
@@ -1191,7 +1229,7 @@ function loadLocalDrafts(){
     renderLocalDraftsList();
     // آپدیت وضعیت محک
     allMahakProducts.forEach(p=>{
-      p.has_local_draft=allDrafts.some(d=>d.sku===p.code||d.mahak_code===p.code);
+      p.has_local_draft=allDrafts.some(d=>String(d.sku)===String(p.code)||String(d.mahak_code)===String(p.code));
     });
     renderMahakTable();
   });
@@ -1210,8 +1248,8 @@ function renderLocalDraftsList(){
     card.className='draft-card';
     card.innerHTML=`
       <div class="draft-card-info">
-        <div class="draft-card-name">${d.name} <span class="badge badge-draft-local" style="margin-right:6px">پیش‌نویس محلی</span></div>
-        <div class="draft-card-meta">کد محک: ${d.mahak_code||'-'} | موجودی محک: ${d.stock||0} | قیمت سایت: ${d.price?parseInt(d.price).toLocaleString('fa-IR')+' ت':'-'} | ${d.created_at||''}</div>
+        <div class="draft-card-name">${escapeHtml(d.name||'')} <span class="badge badge-draft-local" style="margin-right:6px">پیش‌نویس محلی</span></div>
+        <div class="draft-card-meta">کد محک: ${escapeHtml(d.mahak_code||'-')} | موجودی محک: ${escapeHtml(d.stock||0)} | قیمت سایت: ${d.price?parseInt(d.price).toLocaleString('fa-IR')+' ت':'-'} | ${escapeHtml(d.created_at||'')}</div>
       </div>
       <div style="display:flex;gap:8px">
         <button class="btn btn-success" onclick="openPublishPopup('${d.draft_id}')" style="font-size:12px;padding:7px 14px">✏️ ویرایش و انتشار</button>
@@ -1546,7 +1584,14 @@ async function publishToWoo(publishNow){
     btn.disabled=false;btn.textContent=publishNow?'🚀 انتشار فوری در سایت':'💾 ذخیره پیش‌نویس در ووکامرس';
     if(d.status==='success'){
       showToast(publishNow?`🎉 "${name}" منتشر شد (ID:${d.id})`:`✅ "${name}" به‌عنوان پیش‌نویس در WC ذخیره شد (ID:${d.id})`);
-      closePublishPopup();loadLocalDrafts();fetchSiteProducts();
+      if((d.variation_errors||[]).length){
+        showToast(`⚠️ ${d.variation_errors.length} واریانت ساخته نشد: ${d.variation_errors[0]}`, 'error');
+      }
+      (d.warnings||[]).forEach(w=>showToast('⚠️ '+w,'error'));
+      if(d.message && ((d.variation_errors||[]).length || (d.warnings||[]).length)){
+        document.getElementById('csvStatusText') && (document.getElementById('csvStatusText').textContent = d.message);
+      }
+      closePublishPopup();loadLocalDrafts();refreshSiteProducts();
     } else showToast('❌ '+d.message+(d.wc_code?' ('+d.wc_code+')':''),'error');
   }).catch(()=>{btn.disabled=false;showToast('❌ خطا','error');});
 }
@@ -1588,7 +1633,7 @@ async function initMappingTab(){
   }
   updateMahakMapList();
     allSiteForMapping=[];
-  mappingCurentPage=1;
+  mappingCurrentPage=1;
   await loadMappingSitePage(1,true);
   await loadMappingFromStorage();   // ← اینجا اضافه کن
   try{
@@ -2319,10 +2364,12 @@ function loadSiteCategories(){
   }).catch(()=>{});
 }
 function onProductChange(productId, variationId, field, value) {
-    const key = `${productId}_${variationId || 'simple'}`;
-    
+    const baseKey = `${productId}_${variationId || 'simple'}`;
+    // نکته: کلید هر تغییر شامل نوع آن است؛ قبلاً کلید فقط محصول بود و اگر کاربر
+    // در فاصلهٔ ۲ ثانیه هم موجودی و هم قیمت را عوض می‌کرد، تغییر موجودی دور
+    // ریخته می‌شد و هرگز به سایت نمی‌رسید.
     if (field === 'stock') {
-        stockPriceQueue[key] = {
+        stockPriceQueue[baseKey + '|stock'] = {
             type: 'stock',
             payload: {
                 id: productId,
@@ -2331,18 +2378,21 @@ function onProductChange(productId, variationId, field, value) {
             }
         };
     } else if (field === 'regular_price' || field === 'sale_price') {
+        const key = baseKey + '|price';
         if (!stockPriceQueue[key] || stockPriceQueue[key].type !== 'price') {
+            // فقط فیلدهایی که کاربر واقعاً تغییر داده ارسال می‌شوند؛ وگرنه مقدار خالی
+            // فیلدِ دست‌نخورده، قیمت فروش ویژهٔ فعلی سایت را پاک می‌کرد.
             stockPriceQueue[key] = {
                 type: 'price',
                 payload: {
                     id: productId,
-                    variation_id: variationId,
-                    regular_price: '',
-                    sale_price: ''
+                    variation_id: variationId
                 }
             };
         }
         stockPriceQueue[key].payload[field] = value;
+    } else {
+        return;
     }
     
     clearTimeout(debounceTimer);
@@ -2368,6 +2418,7 @@ function flushQueue() {
         .then(r => r.json())
         .then(data => {
             if (data.status === 'ok') {
+                siteProductsCache = {};   // کش محلی رندر تا دادهٔ کهنه نمایش داده نشود
                 showToast('بروزرسانی شد', 'success');
             } else {
                 showToast(data.message || 'خطا در بروزرسانی', 'error');
@@ -2412,13 +2463,13 @@ function renderSiteProducts(data) {
 
     tr.innerHTML = `
   <td><span style="color:var(--accent-dark);font-weight:700">#${p.id}</span></td>
-  <td><span class="badge badge-sku">${p.sku || '-'}</span></td>
+  <td><span class="badge badge-sku">${escapeHtml(p.sku || '-')}</span></td>
   <td>
   <div style="display:flex;gap:8px;align-items:flex-start">
   ${productThumbHtml((p.images&&p.images[0])?p.images[0].src:'')}
   <div style="min-width:0">
   <span class="product-name">
-    ${p.name} ${p.type === 'variable' ? '<span class="badge">متغیر</span>' : ''}
+    ${escapeHtml(p.name)} ${p.type === 'variable' ? '<span class="badge">متغیر</span>' : ''}
   </span>
   ${(() => {
     if (p.type === 'variable') return '';
@@ -2486,12 +2537,12 @@ function renderSiteProducts(data) {
       vr.style.background = 'rgba(20,184,166,.07)';
       vr.innerHTML = `
         <td>↳ #${v.id}</td>
-        <td><span class="badge badge-sku">${v.sku || '-'}</span></td>
+        <td><span class="badge badge-sku">${escapeHtml(v.sku || '-')}</span></td>
         <td style="padding-right:34px;color:var(--text-soft)">
   <div style="display:flex;gap:8px;align-items:flex-start">
   ${productThumbHtml(v.image||'',32)}
   <div style="min-width:0">
-  ↳ ${v.name}
+  ↳ ${escapeHtml(v.name)}
   ${(() => {
     const found = findMahakMappingFor(p.id, v.id);
     return found ? `<div class="mapping-pair-info" style="margin-top:4px">🔗 ${found.label}</div>` : '';
@@ -2537,7 +2588,7 @@ function fetchSiteProducts(forceRefresh = false) {
   const tbody = document.getElementById('productsBody');
   if (!tbody) {
     console.warn('⚠️ جدول محصولات (productsBody) در صفحه یافت نشد.');
-    return;
+    return Promise.resolve();
   }
 
   const kw  = document.getElementById('siteSearch')?.value || '';
@@ -2547,13 +2598,13 @@ function fetchSiteProducts(forceRefresh = false) {
   // اگر داده در کش موجود است و درخواست تازه‌سازی نشده، از کش رندر کن
   if (!forceRefresh && siteProductsCache[cacheKey]) {
     renderSiteProducts(siteProductsCache[cacheKey]);
-    return;
+    return Promise.resolve();
   }
 
   const seq = ++siteProductsSeq;
   tbody.innerHTML = '<tr><td colspan="8" class="empty-state">🔄 بارگذاری...</td></tr>';
 
-  fetch(`/api/site-products?page=${currentPage}&per_page=15&search=${kw}&category_id=${cat}`)
+  return fetch(`/api/site-products?page=${currentPage}&per_page=15&search=${encodeURIComponent(kw)}&category_id=${encodeURIComponent(cat)}`)
     .then(r => r.json())
     .then(data => {
       // فقط آخرین درخواست اجازه‌ی به‌روزرسانی UI را دارد (جلوگیری از Race Condition)
@@ -2910,7 +2961,7 @@ function showProductEditModal(prod){
         </thead>
         <tbody>
           ${(prod.variations||[]).length ? (prod.variations||[]).map((v,idx)=>`
-            <tr data-var-id="${v.id}" style="border-bottom:1px solid #e2e8f0">
+            <tr data-var-id="${v.id}" data-status="${escapeAttr(v.status||'')}" style="border-bottom:1px solid #e2e8f0">
               <td style="padding:8px">${escapeAttr(v.name||v.variation_name||'متغیر '+v.id)}</td>
               <td style="padding:8px"><input type="text" class="form-input" data-field="sku" value="${escapeAttr(v.sku||'')}" style="width:100%;font-size:12px"></td>
               <td style="padding:8px"><input type="text" class="form-input" data-field="price" value="${escapeAttr(v.price||'')}" style="width:100%;font-size:12px"></td>
@@ -3207,7 +3258,7 @@ if (!isVariation) {
   const attributes = Array.from(attrRows).map(row => ({
     id: parseInt(row.dataset.attrId) || 0,
     name: (row.querySelector('.attr-name')?.value || row.dataset.attrName || '').trim(),
-    options: row.querySelector('.attr-options').value.split(',').map(s => s.trim()).filter(Boolean),
+    options: (row.querySelector('.attr-options')?.value || '').split(',').map(s => s.trim()).filter(Boolean),
     visible: row.querySelector('.attr-visible')?.checked || false,
     variation: row.querySelector('.attr-variation')?.checked || false
   })).filter(a => a.name);
@@ -3234,7 +3285,11 @@ if (isVariableParent) {
         price: (row.querySelector('[data-field="price"]') || row.querySelector('.var-price'))?.value.trim() || '',
         sale_price: (row.querySelector('[data-field="sale_price"]') || row.querySelector('.var-sale-price'))?.value.trim() || '',
         manage_stock: manageStockOn,
-        status: (row.querySelector('[data-field="status"]') || row.querySelector('.var-enabled'))?.checked ? 'publish' : 'private'
+        // اگر تیک «منتشر» برداشته شد، وضعیت قبلی حفظ می‌شود (draft/private) تا
+        // صرفاً با باز کردن و ذخیرهٔ محصول، واریانت پیش‌نویس به «خصوصی» تبدیل نشود
+        status: (row.querySelector('[data-field="status"]') || row.querySelector('.var-enabled'))?.checked
+          ? 'publish'
+          : (row.dataset.status || 'draft')
       };
       if (manageStockOn) {
         vData.stock_quantity = parseInt((row.querySelector('[data-field="stock_quantity"]') || row.querySelector('.var-stock'))?.value) || 0;
@@ -3304,7 +3359,12 @@ if (!isVariation) {
           showToast('❌ ' + (d.message || 'خطا در ذخیره محصول'), 'error');
           return;
         }
-        showToast('✅ محصول بروز شد');
+        if ((d.variation_errors || []).length) {
+          showToast('⚠️ ' + d.message + ' | ' + d.variation_errors[0].message, 'error');
+        } else {
+          showToast('✅ محصول بروز شد');
+        }
+        siteProductsCache = {};
         m.remove();
         fetchSiteProducts();
       })
@@ -3493,9 +3553,21 @@ function loadOrders(){
   document.getElementById('ordersBody').innerHTML='<tr><td colspan="9" class="empty-state">🔄 بارگذاری...</td></tr>';
   fetch(`/api/site-orders?page=${ordersPage}&per_page=${ordersPerPage}`).then(r=>r.json()).then(data=>{
     if(Array.isArray(data)){ allOrders=data; ordersTotalPages=1; }
-    else{ allOrders=data.orders||[]; ordersTotalPages=data.total_pages||1; ordersPage=data.page||ordersPage; }
+    else{
+      if(data.status==='error'){
+        allOrders=[];ordersTotalPages=1;
+        renderOrdersTable();
+        renderOrdersPager();
+        showToast('❌ خطا در دریافت سفارشات: '+(data.message||''),'error');
+        return;
+      }
+      allOrders=data.orders||[]; ordersTotalPages=data.total_pages||1; ordersPage=data.page||ordersPage;
+    }
     renderOrdersTable();
     renderOrdersPager();
+  }).catch(err=>{
+    showToast('❌ خطا در ارتباط با سرور سفارشات','error');
+    document.getElementById('ordersBody').innerHTML='<tr><td colspan="9" class="empty-state">❌ خطا در دریافت سفارشات</td></tr>';
   });
 }
 function renderOrdersPager(){
@@ -3534,11 +3606,11 @@ function renderOrdersTable(){
     let sCls='status-pending';
     if(o.status=='processing')sCls='status-processing';
     else if(o.status==='completed')sCls='status-completed';
-    else if(o.status==='canceled')sCls='status-cancelled';
+    else if(o.status==='cancelled')sCls='status-cancelled';
     else if(o.status==='on-hold')sCls='status-on-hold';
     const tr=document.createElement('tr');tr.style.cursor='pointer';
     const basalamBadge = o.is_basalam ? '<span style="background:rgba(255,200,0,.15);color:var(--warning);font-size:10px;padding:2px 6px;border-radius:4px;font-weight:700">🏪باسلام</span> ' : '';
-    const trackingBadge = o.tracking_number ? `<div style="font-size:11px;color:var(--success);margin-top:3px">📮 رهگیری: ${o.tracking_number}</div>` : '<div style="font-size:13px;color:var(--text-faint);margin-top:3px">📮 بدون کد رهگیری</div>';
+    const trackingBadge = o.tracking_number ? `<div style="font-size:11px;color:var(--success);margin-top:3px">📮 رهگیری: ${escapeHtml(o.tracking_number)}</div>` : '<div style="font-size:13px;color:var(--text-faint);margin-top:3px">📮 بدون کد رهگیری</div>';
     const mahakBtn = o.mahak_registered
       ? `<button class="btn btn-success" onclick="quickToggleReg(${o.id},true,event)" style="font-size:11px;padding:6px 10px">✅ تایید شده</button>`
       : `<button class="btn" onclick="quickToggleReg(${o.id},false,event)" style="background:rgba(239,68,68,.15);border:1px solid rgba(239,68,.3);color:var(--danger);font-size:11px;padding:6px 10px">☐ تایید نشده</button>`;
@@ -3550,7 +3622,7 @@ function renderOrdersTable(){
     const statusSelect=`<select class="status-select ${sCls}" data-id="${o.id}" onchange="updateOrderStatusInline(${o.id},this.value,${i},this)" onclick="event.stopPropagation()">
       ${statusOptions.map(([v,l])=>`<option value="${v}" ${o.status===v?'selected':''}>${l}</option>`).join('')}
     </select>`;
-    tr.innerHTML=`<td><input type="checkbox" class="checkbox order-check" data-idx="${i}" onclick="event.stopPropagation()"></td><td><span class="badge badge-sku">#${o.id}</span></td><td>${basalamBadge}<strong>${name}</strong><div style="font-size:13px;color:var(--text-faint);margin-top:3px">🚚 ${ship}</div>${trackingBadge}</td><td><small>${fmtJalali(o.date_created)}</small></td><td><strong style="color:var(--success)">${parseInt(o.total||0).toLocaleString()} ت</strong></td><td><span style="font-size:12px;color:var(--text-soft)">${addr}</span></td><td><button class="btn btn-ebazar" onclick="copyEbazarJson(allOrders[${i}],event)" style="font-size:11px;padding:5px 10px">📋 کپی</button></td><td>${mahakBtn}</td><td>${statusSelect}</td>`;
+    tr.innerHTML=`<td><input type="checkbox" class="checkbox order-check" data-idx="${i}" onclick="event.stopPropagation()"></td><td><span class="badge badge-sku">#${o.id}</span></td><td>${basalamBadge}<strong>${escapeHtml(name)}</strong><div style="font-size:13px;color:var(--text-faint);margin-top:3px">🚚 ${escapeHtml(ship)}</div>${trackingBadge}</td><td><small>${fmtJalali(o.date_created)}</small></td><td><strong style="color:var(--success)">${parseInt(o.total||0).toLocaleString()} ت</strong></td><td><span style="font-size:12px;color:var(--text-soft)">${escapeHtml(addr)}</span></td><td><button class="btn btn-ebazar" onclick="copyEbazarJson(allOrders[${i}],event)" style="font-size:11px;padding:5px 10px">📋 کپی</button></td><td>${mahakBtn}</td><td>${statusSelect}</td>`;
     tr.onclick=()=>showOrderDetail(i);tbody.appendChild(tr);
   });
   if(!tbody.children.length)tbody.innerHTML='<tr><td colspan="9" class="empty-state">سفارشی پیدا نشد</td></tr>';
@@ -3617,7 +3689,7 @@ function copyEbazarJson(order,e){
 }
 
 function openWooOrder(orderId){
-  window.open(`https://jluxe.ir/wp-admin/admin.php?page=wc-orders&action=edit&id=${orderId}`,'_blank');
+  window.open(`${SITE_BASE}/wp-admin/admin.php?page=wc-orders&action=edit&id=${orderId}`,'_blank');
 }
 
 function showOrderDetail(idx){
@@ -3628,7 +3700,7 @@ function showOrderDetail(idx){
   const addr=`${b.state||''}، ${b.city||''}، ${b.address_1||''}`;
   const shippingMethod=order.shipping_method_title||'—';
   const customerNote=order.customer_note||'—';
-  const trackingLine=order.tracking_number?`<div style="display:flex;justify-content:space-between;margin-bottom:8px;color:var(--text-soft)"><span>📮 کد رهگیری ثبت‌شده:</span><strong style="direction:ltr;color:var(--success)">${order.tracking_number}</strong></div><div style="display:flex;justify-content:space-between;margin-bottom:8px;color:var(--text-soft)"><span>🚚 شرکت پستی:</span><strong style="color:var(--teal-dark)">${order.tracking_provider_title||order.shipping_company_name||'—'}</strong></div>${order.tracking_url?`<div style="display:flex;justify-content:space-between;margin-bottom:8px;color:var(--text-soft)"><span>🔗 لینک پیگیری:</span><a href="${order.tracking_url}" target="_blank" style="color:var(--accent-dark);direction:ltr">مشاهده</a></div>`:''}`:'';
+  const trackingLine=order.tracking_number?`<div style="display:flex;justify-content:space-between;margin-bottom:8px;color:var(--text-soft)"><span>📮 کد رهگیری ثبت‌شده:</span><strong style="direction:ltr;color:var(--success)">${escapeHtml(order.tracking_number)}</strong></div><div style="display:flex;justify-content:space-between;margin-bottom:8px;color:var(--text-soft)"><span>🚚 شرکت پستی:</span><strong style="color:var(--teal-dark)">${escapeHtml(order.tracking_provider_title||order.shipping_company_name||'—')}</strong></div>${order.tracking_url?`<div style="display:flex;justify-content:space-between;margin-bottom:8px;color:var(--text-soft)"><span>🔗 لینک پیگیری:</span><a href="${escapeAttr(order.tracking_url)}" target="_blank" style="color:var(--accent-dark);direction:ltr">مشاهده</a></div>`:''}`:'';
   let itemsHTML=`
   <div style="background:#fff;border-radius:10px;padding:14px;margin:10px 0;overflow-x:auto">
     <table style="width:100%;border-collapse:collapse;font-size:13px">
@@ -3659,7 +3731,7 @@ function showOrderDetail(idx){
     if (it.variant && it.variant.trim()) {
       it.variant.trim().split(/[,،]/).forEach(v => {
         const t = v.trim();
-        if (t) variantBadges += `<span style="display:inline-block;background:#0d9488;color:#fff;border-radius:5px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap;margin:1px 2px">${t}</span>`;
+        if (t) variantBadges += `<span style="display:inline-block;background:#0d9488;color:#fff;border-radius:5px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap;margin:1px 2px">${escapeHtml(t)}</span>`;
       });
     }
     // اگه variant نداره ولی نام شامل " - " هست (app.py قدیمی)
@@ -3670,7 +3742,7 @@ function showOrderDetail(idx){
       if (suffix) {
         suffix.split(/[,،]/).forEach(v => {
           const t = v.trim();
-          if (t) variantBadges += `<span style="display:inline-block;background:#0d9488;color:#fff;border-radius:5px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap;margin:1px 2px">${t}</span>`;
+          if (t) variantBadges += `<span style="display:inline-block;background:#0d9488;color:#fff;border-radius:5px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap;margin:1px 2px">${escapeHtml(t)}</span>`;
         });
       }
     }
@@ -3679,13 +3751,13 @@ function showOrderDetail(idx){
     attrs
       .filter(m => !String(m.key||'').startsWith('_') && m.display_key && m.display_value)
       .forEach(m => {
-        variantBadges += `<span style="display:inline-block;background:#7c3aed;color:#fff;border-radius:5px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap;margin:1px 2px">${m.display_key}: ${m.display_value}</span>`;
+        variantBadges += `<span style="display:inline-block;background:#7c3aed;color:#fff;border-radius:5px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap;margin:1px 2px">${escapeHtml(m.display_key)}: ${escapeHtml(m.display_value)}</span>`;
       });
 
     const isVariable = variantBadges.length > 0;
     const nameCell = isVariable
-      ? `<div style="font-weight:700;color:var(--text-main)">${displayName}</div><div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:3px">${variantBadges}</div>`
-      : `<div style="font-weight:700;color:var(--text-main)">${displayName}</div>`;
+      ? `<div style="font-weight:700;color:var(--text)">${escapeHtml(displayName)}</div><div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:3px">${variantBadges}</div>`
+      : `<div style="font-weight:700;color:var(--text)">${escapeHtml(displayName)}</div>`;
 
     itemsHTML += `
       <tr style="background:${isEven?'transparent':'rgba(241,245,249,.5)'}">
@@ -3726,12 +3798,12 @@ function showOrderDetail(idx){
 	        ${order.is_basalam?'<span style="background:rgba(255,200,0,.15);border:1px solid rgba(255,200,0,.3);color:var(--warning);padding:6px 12px;border-radius:8px;font-size:12px;font-weight:700">🏪 سفارش باسلام</span>':''}
 	      </div>
       <div style="background:#fff;border-radius:12px;padding:14px;margin-bottom:16px;font-size:18px">
-        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>👤 خریدار:</span><strong>${name}</strong></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📱 موبایل:</span><strong style="direction:ltr">${b.phone||'-'}</strong></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📍 آدرس:</span><span style="text-align:left;max-width:65%">${addr}</span></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📮 کد پستی:</span><strong>${b.postcode||'-'}</strong></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>🚚 روش ارسال:</span><strong>${shippingMethod}</strong></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📝 توضیحات مشتری:</span><span style="text-align:left;max-width:65%;white-space:pre-wrap">${customerNote}</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>👤 خریدار:</span><strong>${escapeHtml(name)}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📱 موبایل:</span><strong style="direction:ltr">${escapeHtml(b.phone||'-')}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📍 آدرس:</span><span style="text-align:left;max-width:65%">${escapeHtml(addr)}</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📮 کد پستی:</span><strong>${escapeHtml(b.postcode||'-')}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>🚚 روش ارسال:</span><strong>${escapeHtml(shippingMethod)}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;color:var(--text-soft)"><span>📝 توضیحات مشتری:</span><span style="text-align:left;max-width:65%;white-space:pre-wrap">${escapeHtml(customerNote)}</span></div>
         ${trackingLine}
         <div style="display:flex;justify-content:space-between;color:var(--text-soft)"><span>💰 مبلغ:</span><strong style="color:var(--success);font-size:15px">${parseInt(order.total||0).toLocaleString()} تومان</strong></div>
       </div>
@@ -3888,6 +3960,7 @@ html,body{width:210mm;min-height:148mm;direction:rtl;background:#fff;color:#111;
 function printPostalLabels(orders){
   if(!orders||!orders.length){showToast('⚠️ سفارشی برای چاپ انتخاب نشده','error');return;}
   const w=window.open('','_blank','width=900,height=650');
+  if(!w){showToast('⚠️ پنجرهٔ چاپ باز نشد؛ مسدودکنندهٔ پاپ‌آپ مرورگر را غیرفعال کنید','error');return;}
   w.document.write(postalPrintHtml(orders));w.document.close();
   w.onload=()=>setTimeout(()=>w.print(),300);
 }
@@ -4141,89 +4214,70 @@ function showCsvDiff(diff){
   c.innerHTML=html; m.appendChild(c); document.body.appendChild(m);
 }
 
-// ── CSV STATUS PATCH ─────────────────────────────────────────────────────
-// patch uploadCSV to show diff
-const _origUploadCSV = window.uploadCSV;
-window.uploadCSV = function(input) {
-  const file = input.files[0];
-  if (!file) return;
-
-  const fd = new FormData();
-  fd.append('file', file);
-  document.getElementById('csvStatusText').textContent = '⏳ در حال آپلود و مقایسه...';
-
-  fetch('/api/upload-csv', { method: 'POST', body: fd })
-    .then(r => r.json())
-    .then(d => {
-      if (d.status === 'success') {
-        const report   = d.report || d.sync_report || {};
-        const synced   = d.synced   ?? (report.synced   || []).length;
-        const failed   = d.failed   ?? (report.failed   || []).length;
-        const unmapped = d.unmapped ?? (report.unmapped || []).length;
-
-        if (d.sync_mode === 'async') {
-          document.getElementById('csvStatusText').textContent =
-            '✅ ' + d.message + ' | 🔄 sync در پس‌زمینه...';
-          if (d.task_id) pollSyncTask(d.task_id);   // 👈 اضافه شد
-        } else {
-          const syncMsg = ` | 🔄 ${synced} متصل سینک شد، ${failed} خطا، ${unmapped} بدون اتصال`;
-          document.getElementById('csvStatusText').textContent =
-            '✅ ' + d.message + syncMsg;
-          showSyncReport(report);
-        }
-
-        loadMahakProducts();
-        saveDiffToStorage(d.diff, d.source_filename);
-        renderCsvDiffTab(d.diff, Date.now(), d.source_filename);
-        setTimeout(() => showCsvDiff(d.diff), 600);
-      } else {
-        showToast('❌ ' + d.message, 'error');
-        document.getElementById('csvStatusText').textContent = '❌ خطا';
-      }
-    })
-    .catch(() => showToast('❌ خطا', 'error'));
-
-  input.value = '';
-};
+// ── صفحه‌بندی/وضعیت تسک Celery ───────────────────────────────────────────
+// (قبلاً این‌جا یک patch جداگانه روی window.uploadCSV نصب می‌شد که نسخهٔ اصلی را
+// دور می‌زد؛ در نتیجه محافظ آپلود همزمان، نوار پیشرفت سینک پس‌زمینه و بنر وضعیت CSV
+// از کار می‌افتاد. حالا همه‌چیز داخل خودِ uploadCSV است.)
 
 renderStoredCsvDiff();
 
-async function pollSyncTask(taskId, intervalMs = 2000, maxTries = 60) {
+async function pollSyncTask(taskId, onDone, intervalMs = 2000, maxTries = 90) {
   var statusEl = document.getElementById('sync-task-status');
-  if (!statusEl) return;
-
+  var finish = function(msg){
+    if(statusEl){statusEl.textContent=msg;statusEl.style.display='inline';}
+    if(typeof onDone==='function')onDone();
+  };
+  var retries = 0;
+  showProgressBar(0, 1, '⏳ در حال همگام‌سازی موجودی (Celery)...');
   for (var i = 0; i < maxTries; i++) {
-    var r = await fetch('/api/sync-status/' + taskId);
-    var data = await r.json();
+    var r, data;
+    try {
+      r = await fetch('/api/sync-status/' + taskId);
+      data = await r.json();
+    } catch (e) {
+      data = {status: 'error', message: 'خطا در ارتباط با سرور'};
+    }
 
     if (data.status === 'success') {
+      hideProgressBar();
       var result = data.result || {};
       if (result.status === 'completed') {
-        statusEl.textContent = '✅ همگام‌سازی کامل شد';
-        statusEl.style.display = 'inline';
+        finish('✅ همگام‌سازی کامل شد');
         showSyncReport(result.report);
+        if (typeof refreshSiteProducts === 'function') refreshSiteProducts();
       } else {
-        statusEl.textContent = '❌ خطا در همگام‌سازی: ' + (result.error || '');
-        statusEl.style.display = 'inline';
+        finish('❌ خطا در همگام‌سازی: ' + (result.error || ''));
+        showToast('❌ خطا در همگام‌سازی پس‌زمینه', 'error');
       }
       return;
     }
 
     if (data.status === 'error' || data.status === 'FAILURE') {
-      statusEl.textContent = '❌ تسک شکست خورد';
-      statusEl.style.display = 'inline';
+      hideProgressBar();
+      finish('❌ تسک شکست خورد: ' + (data.message || ''));
+      showToast('❌ تسک همگام‌سازی شکست خورد', 'error');
       return;
     }
 
-    // pending / progress / other
-    statusEl.textContent = '⏳ در حال پردازش... (' + (i + 1) + ')';
-    statusEl.style.display = 'inline';
+    if (data.status === 'pending' && ++retries > 6) {
+      // Celery نصب است ولی هیچ worker ای تسک را برنمی‌دارد؛ به کاربر بگو
+      hideProgressBar();
+      finish('⚠️ کارگر Celery پاسخ نمی‌دهد؛ سینک انجام نشد (JLUXE_SYNC_MODE=thread را امتحان کنید)');
+      showToast('⚠️ کارگر Celery فعال نیست؛ موجودی سینک نشد', 'error');
+      return;
+    }
+
+    updateProgressBar(i + 1, maxTries, 'بررسی');
+    if (statusEl) {
+      statusEl.textContent = '⏳ در حال پردازش... (' + (i + 1) + ')';
+      statusEl.style.display = 'inline';
+    }
     await new Promise(function(res) { setTimeout(res, intervalMs); });
   }
 
-  statusEl.textContent = '⏰ زمان انتظار تمام شد';
-  statusEl.style.display = 'inline';
-}	
+  hideProgressBar();
+  finish('⏰ زمان انتظار تمام شد');
+}
 
 </script>
 <span id="sync-task-status" style="display:none;color:#333;font-size:13px;margin-top:8px;"></span>
