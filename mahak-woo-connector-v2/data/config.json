@@ -1,0 +1,36 @@
+{
+  "woo": {
+    "site_url": "",
+    "consumer_key": "",
+    "consumer_secret": "",
+    "timeout": 30,
+    "verify_ssl": true
+  },
+  "mahak": {
+    "driver": "",
+    "server": "(local)\\mahak",
+    "database": "mahak",
+    "auth_type": "sql",
+    "username": "mhk",
+    "password": "6070582",
+    "price_level": "default",
+    "price_column": "",
+    "store_code": "",
+    "custom_sql": "",
+    "detected_currency": "rial",
+    "detected_schema": "محک دسکتاپ استاندارد (GoodInf + GoodCostDiscount)"
+  },
+  "sync": {
+    "divide_by_10": true,
+    "round_to": 0,
+    "price_percent": 0.0,
+    "default_new_status": "draft",
+    "sync_price": true,
+    "sync_stock": true,
+    "sync_name_on_update": false,
+    "create_new_products": true,
+    "auto_sync_enabled": false,
+    "auto_sync_minutes": 10,
+    "min_stock_for_instock": 1
+  }
+}

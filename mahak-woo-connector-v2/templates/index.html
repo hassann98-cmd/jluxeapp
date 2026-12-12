@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>رابط محک به ووکامرس (نسخه ۲ — اتصال خودکار محک)</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --border: #e5e7eb;
+    --text: #111827;
+    --muted: #6b7280;
+    --primary: #111827;
+    --accent: #0f766e;
+    --accent-soft: #f0fdfa;
+    --danger: #b91c1c;
+    --danger-soft: #fef2f2;
+    --warn: #b45309;
+    --warn-soft: #fffbeb;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Vazirmatn, Tahoma, "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 16px 48px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 18px; margin-bottom: 16px;
+  }
+  .brand h1 { margin: 0; font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    padding: 8px 14px; border-radius: 10px; cursor: pointer; font: inherit; font-weight: 600;
+  }
+  .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .grid-stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px; margin-bottom: 14px;
+  }
+  .stat {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px 14px;
+  }
+  .stat span { display: block; font-size: 12px; color: var(--muted); }
+  .stat strong { font-size: 20px; font-weight: 800; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 14px;
+  }
+  .hero-detect {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--accent-soft); border: 1px solid #99f6e4; border-radius: var(--radius);
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .hero-detect p { margin: 2px 0 0; font-size: 12px; color: #115e59; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .toolbar-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px;
+    font: inherit; background: #fff; color: var(--text); min-height: 38px;
+  }
+  textarea { width: 100%; font-family: Consolas, monospace; direction: ltr; text-align: left; }
+  .btn {
+    border: 1px solid var(--border); background: #fff; color: var(--text);
+    padding: 8px 14px; border-radius: 9px; cursor: pointer; font: inherit; font-weight: 600;
+    min-height: 38px; transition: opacity .15s;
+  }
+  .btn:hover { opacity: .88; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-dark { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: #fecaca; }
+  .btn-sm { padding: 5px 10px; min-height: 30px; font-size: 12px; }
+  .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .pill {
+    border: 1px solid var(--border); background: #fff; color: var(--muted);
+    padding: 5px 11px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px;
+  }
+  .pill.active { background: var(--accent-soft); color: var(--accent); border-color: #99f6e4; font-weight: 700; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; min-width: 820px; }
+  th, td { padding: 10px 10px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: middle; }
+  th { background: #f9fafb; font-size: 12px; color: var(--muted); font-weight: 700; }
+  tr:last-child td { border-bottom: 0; }
+  tr.row-enabled { background: #f9fffd; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  }
+  .badge-ok { background: var(--accent-soft); color: var(--accent); }
+  .badge-off { background: #f3f4f6; color: var(--muted); }
+  .badge-err { background: var(--danger-soft); color: var(--danger); }
+  .badge-warn { background: var(--warn-soft); color: var(--warn); }
+  .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0; background: #d1d5db;
+    border-radius: 999px; transition: .2s;
+  }
+  .slider:before {
+    position: absolute; content: ""; height: 18px; width: 18px; right: 3px; bottom: 3px;
+    background: #fff; border-radius: 50%; transition: .2s;
+  }
+  input:checked + .slider { background: var(--accent); }
+  input:checked + .slider:before { transform: translateX(-18px); }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #374151; }
+  .field input, .field select { width: 100%; }
+  .field small { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
+  .ltr { direction: ltr; text-align: left; }
+  .toast {
+    position: fixed; bottom: 18px; left: 18px; z-index: 999; max-width: 480px;
+    background: var(--primary); color: #fff; padding: 11px 16px; border-radius: 10px;
+    font-size: 13px; display: none;
+  }
+  .toast.error { background: var(--danger); }
+  .toast.success { background: var(--accent); }
+  .pager { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none;
+    align-items: center; justify-content: center; z-index: 1000; padding: 16px;
+  }
+  .modal {
+    background: #fff; border-radius: 14px; max-width: 720px; width: 100%;
+    max-height: 85vh; overflow: auto; padding: 18px; border: 1px solid var(--border);
+  }
+  .section-hidden { display: none; }
+  .warn-box {
+    background: var(--warn-soft); border: 1px solid #fde68a; color: #92400e;
+    border-radius: 10px; padding: 10px 14px; font-size: 12px; margin-bottom: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>
+        رابط محک به ووکامرس
+        <span class="badge badge-off" id="mahak-live-badge">بررسی وضعیت محک...</span>
+      </h1>
+      <p>اتصال فقط‌خواندنی به محک (تشخیص خودکار رمز و جداول GoodInf) + انتشار انتخابی کالاها در سایت شما</p>
+    </div>
+    <div class="nav-tabs">
+      <button class="tab-btn active" onclick="switchView('products', this)">کالاها و انتشار انتخابی</button>
+      <button class="tab-btn" onclick="switchView('settings', this)">تنظیمات اتصال (ووکامرس و محک)</button>
+      <button class="tab-btn" onclick="switchView('logs', this)">گزارش عملیات</button>
+    </div>
+  </header>
+
+  <!-- VIEW: PRODUCTS -->
+  <section id="view-products">
+    <div class="grid-stats">
+      <div class="stat"><span>کل کالاهای محک</span><strong id="st-total">۰</strong></div>
+      <div class="stat"><span>انتخاب‌شده برای سایت</span><strong id="st-enabled" style="color:var(--accent)">۰</strong></div>
+      <div class="stat"><span>منتشرنشده</span><strong id="st-disabled">۰</strong></div>
+      <div class="stat"><span>متصل به ووکامرس</span><strong id="st-linked">۰</strong></div>
+      <div class="stat"><span>موجود در انبار محک</span><strong id="st-instock">۰</strong></div>
+      <div class="stat"><span>خطاها</span><strong id="st-errors" style="color:var(--danger)">۰</strong></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button class="btn btn-primary" id="btn-autodetect-top" onclick="autoDetectMahak(true)">اتصال خودکار به محکِ باز</button>
+          <button class="btn btn-dark" id="btn-import" onclick="importFromMahak()">۱. دریافت کالاها از محک</button>
+          <button class="btn" id="btn-match" onclick="matchWithWoo(false)">۲. تطبیق با محصولات فعلی سایت (SKU)</button>
+          <button class="btn" id="btn-preview" onclick="previewSync()">پیش‌نمایش تغییرات</button>
+          <button class="btn btn-primary" id="btn-sync" onclick="runSync(false)">۳. انتشار و همگام‌سازی انتخاب‌شده‌ها</button>
+        </div>
+        <div class="toolbar-group">
+          <input type="text" id="search-input" placeholder="جستجو با نام، کد محک، بارکد یا SKU..." style="width:260px" oninput="debouncedLoad()" />
+        </div>
+      </div>
+
+      <div class="filter-pills">
+        <button class="pill active" onclick="setFilter('all', this)">همه کالاها</button>
+        <button class="pill" onclick="setFilter('enabled', this)">فقط انتخاب‌شده برای سایت</button>
+        <button class="pill" onclick="setFilter('disabled', this)">منتشر نشود</button>
+        <button class="pill" onclick="setFilter('linked', this)">متصل به ووکامرس</button>
+        <button class="pill" onclick="setFilter('instock', this)">موجود در محک</button>
+        <button class="pill" onclick="setFilter('outofstock', this)">ناموجود</button>
+        <button class="pill" onclick="setFilter('errors', this)">دارای خطا</button>
+      </div>
+
+      <div class="toolbar" style="margin-bottom:8px;">
+        <div class="toolbar-group">
+          <button class="btn btn-sm" onclick="bulkToggle(true)">فعال کردن تیک‌خورده‌ها (منتشر شود)</button>
+          <button class="btn btn-sm btn-danger" onclick="bulkToggle(false)">غیرفعال کردن تیک‌خورده‌ها (منتشر نشود)</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted)">
+          فقط کالاهایی که کلید <b>«منتشر شود»</b> آن‌ها روشن باشد روی سایت ساخته یا بروزرسانی می‌شوند.
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px"><input type="checkbox" id="chk-all" onchange="toggleAllVisible(this.checked)" /></th>
+              <th style="width:88px">منتشر شود</th>
+              <th>کد محک / بارکد</th>
+              <th>نام کالا (محک / عنوان سایت)</th>
+              <th>قیمت محک</th>
+              <th>قیمت ارسالی سایت</th>
+              <th>موجودی</th>
+              <th>وضعیت در ووکامرس</th>
+              <th style="width:90px">تنظیم</th>
+            </tr>
+          </thead>
+          <tbody id="products-body">
+            <tr><td colspan="9" style="text-align:center;color:var(--muted);padding:28px;">ابتدا نرم‌افزار محک را باز کنید و روی «اتصال خودکار به محکِ باز» بزنید، سپس کلیدهای ووکامرس را در تب «تنظیمات اتصال» وارد کنید.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pager">
+        <span id="pager-info">صفحه ۱ از ۱</span>
+        <div class="toolbar-group">
+          <button class="btn btn-sm" id="btn-prev" onclick="changePage(-1)">صفحه قبل</button>
+          <button class="btn btn-sm" id="btn-next" onclick="changePage(1)">صفحه بعد</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW: SETTINGS -->
+  <section id="view-settings" class="section-hidden">
+    <div class="hero-detect">
+      <div>
+        <strong style="font-size:15px">اتصال خودکار بدون نیاز به دانستن رمز SQL محک</strong>
+        <p>نرم‌افزار محک را روی همین ویندوز باز کنید و روی دکمهٔ روبه‌رو بزنید تا سرور، دیتابیس، رمز اتصال، واحد پول و سطوح قیمتی محک به‌صورت خودکار و فقط‌خواندنی شناسایی و ذخیره شوند (در صورت نیاز فقط یک‌بار پنجرهٔ مجوز ویندوز UAC نمایش داده می‌شود).</p>
+      </div>
+      <button class="btn btn-primary" id="btn-autodetect" onclick="autoDetectMahak(false)">تشخیص خودکار اتصال و رمز از محکِ باز</button>
+    </div>
+
+    <div class="warn-box">
+      اتصال این برنامه به دیتابیس محک <b>کاملاً فقط‌خواندنی (Read-Only)</b> است و هیچ تغییری در اسناد حسابداری محک ایجاد نمی‌کند.
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">۱. اتصال به سایت ووکامرس</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label>آدرس سایت (مثلاً https://jluxe.ir)</label>
+          <input type="text" id="woo-url" class="ltr" placeholder="https://jluxe.ir" />
+        </div>
+        <div class="field">
+          <label>Consumer Key (ck_...)</label>
+          <input type="text" id="woo-ck" class="ltr" placeholder="ck_xxxxxxxxxxxxxxxxxxxx" />
+        </div>
+        <div class="field">
+          <label>Consumer Secret (cs_...)</label>
+          <input type="password" id="woo-cs" class="ltr" placeholder="cs_xxxxxxxxxxxxxxxxxxxx" />
+        </div>
+      </div>
+      <div class="toolbar-group" style="margin-top:12px">
+        <button class="btn" onclick="testWoo()">تست اتصال ووکامرس</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">۲. تنظیمات SQL Server محک</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label>نام سرور SQL Server</label>
+          <input type="text" id="mahak-server" class="ltr" list="instances-list" placeholder="localhost\MAHAK" />
+          <datalist id="instances-list"></datalist>
+        </div>
+        <div class="field">
+          <label>درایور ODBC</label>
+          <select id="mahak-driver" class="ltr"></select>
+        </div>
+        <div class="field">
+          <label>روش احراز هویت</label>
+          <select id="mahak-auth" onchange="toggleSqlAuth()">
+            <option value="auto">خودکار (ویندوز ← رمز پیش‌فرض محک ← خواندن از محکِ باز)</option>
+            <option value="sql">SQL Server Login (نام کاربری و رمز)</option>
+            <option value="windows">فقط Windows Authentication</option>
+          </select>
+        </div>
+        <div class="field sql-auth-only">
+          <label>نام کاربری SQL</label>
+          <input type="text" id="mahak-user" class="ltr" placeholder="sa" />
+        </div>
+        <div class="field sql-auth-only">
+          <label>رمز عبور SQL</label>
+          <input type="password" id="mahak-pass" class="ltr" placeholder="خودکار پر می‌شود" />
+        </div>
+        <div class="field">
+          <label>نام دیتابیس سال مالی محک</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" id="mahak-db" class="ltr" list="db-list" placeholder="mahak" />
+            <button type="button" class="btn btn-sm" onclick="loadDatabases()">لیست دیتابیس‌ها</button>
+          </div>
+          <datalist id="db-list"></datalist>
+        </div>
+        <div class="field">
+          <label>سطح قیمتی فروش محک (GoodCostDiscount)</label>
+          <select id="mahak-price-level">
+            <option value="default">سطح قیمتی پیش‌فرض هر کالا در محک (پیشنهادی)</option>
+            <option value="1">سطح قیمتی ۱</option>
+            <option value="2">سطح قیمتی ۲</option>
+            <option value="3">سطح قیمتی ۳</option>
+            <option value="4">سطح قیمتی ۴</option>
+            <option value="5">سطح قیمتی ۵</option>
+            <option value="6">سطح قیمتی ۶</option>
+            <option value="7">سطح قیمتی ۷</option>
+            <option value="8">سطح قیمتی ۸</option>
+            <option value="9">سطح قیمتی ۹</option>
+            <option value="10">سطح قیمتی ۱۰</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>کد انبار (اختیاری — خالی = موجودی کل)</label>
+          <input type="text" id="mahak-store-code" class="ltr" placeholder="خالی = کل موجودی" />
+        </div>
+      </div>
+
+      <details style="margin-top:12px">
+        <summary style="cursor:pointer;font-weight:700;font-size:13px">کوئری سفارشی SELECT (فقط در صورت نیاز)</summary>
+        <p style="font-size:12px;color:var(--muted);margin:6px 0">در حالت عادی نیازی به تغییر نیست. فقط برای نسخه‌های غیرمتعارف، یک SELECT با ستون‌های <code>mahak_code, barcode, name, category, price, stock</code> وارد کنید.</p>
+        <textarea id="mahak-custom-sql" rows="4" placeholder="SELECT ..."></textarea>
+      </details>
+
+      <div class="toolbar-group" style="margin-top:12px">
+        <button class="btn" onclick="testMahak()">تست اتصال و شناسایی جداول محک</button>
+        <span id="mahak-detect-msg" style="font-size:12px;color:var(--accent)"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">۳. قوانین انتشار، قیمت و همگام‌سازی خودکار</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label>تبدیل واحد پول</label>
+          <select id="sync-div10">
+            <option value="1">محک به ریال است ← تبدیل خودکار به تومان (÷ ۱۰)</option>
+            <option value="0">هر دو به تومان (یا هم‌واحد) هستند — بدون تقسیم بر ۱۰</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>وضعیت کالاهای جدید هنگام انتشار در ووکامرس</label>
+          <select id="sync-new-status">
+            <option value="draft">پیش‌نویس (پیشنهادی — اول عکس و توضیحات بگذارید)</option>
+            <option value="publish">انتشار مستقیم (فوری در سایت نمایش داده شود)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>رُند کردن قیمت سایت (به تومان — ۰ یعنی بدون رند)</label>
+          <input type="number" id="sync-round" min="0" step="500" value="0" />
+        </div>
+        <div class="field">
+          <label>تغییر درصدی قیمت (مثلاً 0 یا +5 یا -2)</label>
+          <input type="number" id="sync-pct" step="0.5" value="0" />
+        </div>
+        <div class="field">
+          <label>حداقل موجودی برای وضعیت «موجود»</label>
+          <input type="number" id="sync-min-stock" min="0" value="1" />
+        </div>
+        <div class="field">
+          <label>بازهٔ همگام‌سازی خودکار (دقیقه)</label>
+          <input type="number" id="sync-minutes" min="1" max="1440" value="10" />
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:14px">
+        <label><input type="checkbox" id="sync-price" checked /> همگام‌سازی قیمت</label>
+        <label><input type="checkbox" id="sync-stock" checked /> همگام‌سازی موجودی</label>
+        <label><input type="checkbox" id="sync-create" checked /> ساخت محصول جدید برای کالاهای انتخاب‌شدهٔ متصل‌نشده</label>
+        <label><input type="checkbox" id="sync-name-upd" /> تغییر نام محصولات قدیمی سایت هنگام بروزرسانی (خاموش = حفظ عنوان سئو)</label>
+        <label><input type="checkbox" id="sync-auto" /> <b>همگام‌سازی خودکار دوره‌ای در پس‌زمینه</b></label>
+      </div>
+
+      <div style="margin-top:16px">
+        <button class="btn btn-primary" onclick="saveSettings()">ذخیرهٔ کامل تنظیمات</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW: LOGS -->
+  <section id="view-logs" class="section-hidden">
+    <div class="card">
+      <div class="toolbar">
+        <h3 style="margin:0">گزارش عملیات اخیر</h3>
+        <button class="btn btn-sm" onclick="loadLogs()">بروزرسانی گزارش</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:155px">زمان</th><th style="width:125px">عملیات</th><th style="width:80px">وضعیت</th><th>پیام</th></tr></thead>
+          <tbody id="logs-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="if(event.target===this) closeModal()">
+  <div class="modal" id="modal-box"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let currentFilter = 'all';
+let currentPage = 1;
+let totalPages = 1;
+let searchTimer = null;
+
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast ' + type;
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, 5500);
+}
+function fmtNum(n) { return Number(n || 0).toLocaleString('fa-IR'); }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+function switchView(name, btn) {
+  ['products', 'settings', 'logs'].forEach(v => {
+    document.getElementById('view-' + v).classList.toggle('section-hidden', v !== name);
+  });
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  if (name === 'logs') loadLogs();
+  if (name === 'products') loadProducts();
+}
+
+function toggleSqlAuth() {
+  const mode = document.getElementById('mahak-auth').value;
+  const show = (mode === 'sql' || mode === 'auto');
+  document.querySelectorAll('.sql-auth-only').forEach(el => { el.style.display = show ? '' : 'none'; });
+}
+
+function applyPriceLevels(levels, selectedVal) {
+  if (!Array.isArray(levels) || !levels.length) return;
+  const sel = document.getElementById('mahak-price-level');
+  sel.innerHTML = levels.map(l => `<option value="${esc(l.key)}">${esc(l.label)}</option>`).join('');
+  sel.value = selectedVal || 'default';
+}
+
+function applyConfigToForm(c) {
+  document.getElementById('woo-url').value = c.woo.site_url || '';
+  document.getElementById('woo-ck').value = c.woo.consumer_key || '';
+  document.getElementById('woo-cs').value = c.woo.consumer_secret || '';
+
+  document.getElementById('mahak-server').value = c.mahak.server || '';
+  document.getElementById('mahak-db').value = c.mahak.database || '';
+  document.getElementById('mahak-auth').value = c.mahak.auth_type || 'auto';
+  document.getElementById('mahak-user').value = c.mahak.username || '';
+  document.getElementById('mahak-pass').value = c.mahak.password || '';
+  document.getElementById('mahak-price-level').value = c.mahak.price_level || 'default';
+  document.getElementById('mahak-store-code').value = c.mahak.store_code || '';
+  document.getElementById('mahak-custom-sql').value = c.mahak.custom_sql || '';
+  toggleSqlAuth();
+
+  document.getElementById('sync-div10').value = c.sync.divide_by_10 ? '1' : '0';
+  document.getElementById('sync-new-status').value = c.sync.default_new_status || 'draft';
+  document.getElementById('sync-round').value = c.sync.round_to || 0;
+  document.getElementById('sync-pct').value = c.sync.price_percent || 0;
+  document.getElementById('sync-min-stock').value = c.sync.min_stock_for_instock ?? 1;
+  document.getElementById('sync-minutes').value = c.sync.auto_sync_minutes || 10;
+  document.getElementById('sync-price').checked = !!c.sync.sync_price;
+  document.getElementById('sync-stock').checked = !!c.sync.sync_stock;
+  document.getElementById('sync-create').checked = !!c.sync.create_new_products;
+  document.getElementById('sync-name-upd').checked = !!c.sync.sync_name_on_update;
+  document.getElementById('sync-auto').checked = !!c.sync.auto_sync_enabled;
+}
+
+async function api(url, method = 'GET', body = null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body !== null) opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok || data.ok === false) throw new Error(data.error || 'خطای نامشخص');
+  return data;
+}
+
+async function loadStatus() {
+  try {
+    const data = await api('/api/status');
+    const badge = document.getElementById('mahak-live-badge');
+    if (data.mahak_running) {
+      badge.textContent = 'برنامهٔ محک باز است ✓';
+      badge.className = 'badge badge-ok';
+    } else {
+      badge.textContent = 'محک باز نیست';
+      badge.className = 'badge badge-warn';
+    }
+
+    const drvSel = document.getElementById('mahak-driver');
+    drvSel.innerHTML = '<option value="">انتخاب خودکار بهترین درایور</option>' +
+      (data.drivers || []).map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    drvSel.value = data.config.mahak.driver || '';
+
+    document.getElementById('instances-list').innerHTML =
+      (data.instances || []).map(i => `<option value="${esc(i)}"></option>`).join('');
+
+    applyConfigToForm(data.config);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function collectSettings() {
+  return {
+    woo: {
+      site_url: document.getElementById('woo-url').value.trim(),
+      consumer_key: document.getElementById('woo-ck').value.trim(),
+      consumer_secret: document.getElementById('woo-cs').value.trim(),
+    },
+    mahak: {
+      server: document.getElementById('mahak-server').value.trim(),
+      driver: document.getElementById('mahak-driver').value,
+      auth_type: document.getElementById('mahak-auth').value,
+      username: document.getElementById('mahak-user').value.trim(),
+      password: document.getElementById('mahak-pass').value,
+      database: document.getElementById('mahak-db').value.trim(),
+      price_level: document.getElementById('mahak-price-level').value,
+      store_code: document.getElementById('mahak-store-code').value.trim(),
+      custom_sql: document.getElementById('mahak-custom-sql').value.trim(),
+    },
+    sync: {
+      divide_by_10: document.getElementById('sync-div10').value === '1',
+      default_new_status: document.getElementById('sync-new-status').value,
+      round_to: Number(document.getElementById('sync-round').value || 0),
+      price_percent: Number(document.getElementById('sync-pct').value || 0),
+      min_stock_for_instock: Number(document.getElementById('sync-min-stock').value || 1),
+      auto_sync_minutes: Number(document.getElementById('sync-minutes').value || 10),
+      sync_price: document.getElementById('sync-price').checked,
+      sync_stock: document.getElementById('sync-stock').checked,
+      create_new_products: document.getElementById('sync-create').checked,
+      sync_name_on_update: document.getElementById('sync-name-upd').checked,
+      auto_sync_enabled: document.getElementById('sync-auto').checked,
+    }
+  };
+}
+
+async function autoDetectMahak(andImport) {
+  const b1 = document.getElementById('btn-autodetect');
+  const b2 = document.getElementById('btn-autodetect-top');
+  if (b1) b1.disabled = true;
+  if (b2) b2.disabled = true;
+  try {
+    toast('در حال شناسایی خودکار اتصال از محکِ باز (اگر پنجرهٔ مجوز ویندوز باز شد، Yes بزنید)...');
+    const res = await api('/api/mahak/autodetect', 'POST', { mahak: collectSettings().mahak });
+    if (res.databases) {
+      document.getElementById('db-list').innerHTML = res.databases.map(d => `<option value="${esc(d)}"></option>`).join('');
+    }
+    if (res.price_levels) applyPriceLevels(res.price_levels, res.config?.mahak?.price_level);
+    if (res.config) applyConfigToForm(res.config);
+    const currLabel = res.currency === 'toman' ? 'تومان' : (res.currency === 'rial' ? 'ریال' : 'تنظیم دستی');
+    const summary = `متصل شد (${res.method}) — سرور: ${res.server} | دیتابیس: ${res.database} | ساختار: ${res.meta?.schema_name || ''} | واحد پول: ${currLabel}`;
+    document.getElementById('mahak-detect-msg').textContent = summary;
+    toast(summary, 'success');
+    if (andImport) {
+      await importFromMahak();
+    }
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    if (b1) b1.disabled = false;
+    if (b2) b2.disabled = false;
+  }
+}
+
+async function saveSettings() {
+  try {
+    await api('/api/config', 'POST', collectSettings());
+    toast('تنظیمات با موفقیت ذخیره شد.', 'success');
+    loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function testWoo() {
+  try {
+    toast('در حال تست اتصال به ووکامرس...');
+    const res = await api('/api/woo/test', 'POST', { woo: collectSettings().woo });
+    toast(`اتصال به ووکامرس موفق بود! تعداد محصولات فعلی سایت: ${fmtNum(res.total_products)}`, 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function loadDatabases() {
+  try {
+    toast('در حال دریافت لیست دیتابیس‌های SQL Server...');
+    const res = await api('/api/mahak/databases', 'POST', { mahak: collectSettings().mahak });
+    if (res.config) applyConfigToForm(res.config);
+    const dbs = res.databases || [];
+    document.getElementById('db-list').innerHTML = dbs.map(d => `<option value="${esc(d)}"></option>`).join('');
+    if (dbs.length && !document.getElementById('mahak-db').value) {
+      document.getElementById('mahak-db').value = dbs[0];
+    }
+    toast(`${dbs.length} دیتابیس پیدا شد.`, 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function testMahak() {
+  try {
+    toast('در حال بررسی جداول دیتابیس محک...');
+    const res = await api('/api/mahak/test', 'POST', { mahak: collectSettings().mahak });
+    if (res.config) applyConfigToForm(res.config);
+    if (res.price_levels) applyPriceLevels(res.price_levels, document.getElementById('mahak-price-level').value);
+    const m = res.meta || {};
+    const el = document.getElementById('mahak-detect-msg');
+    if (m.detected) {
+      const currTxt = res.currency === 'toman' ? ' | واحد پول: تومان' : (res.currency === 'rial' ? ' | واحد پول: ریال' : '');
+      el.textContent = `شناسایی شد: ${m.schema_name}${currTxt}`;
+      toast('اتصال به محک موفق و ساختار جداول شناسایی شد.', 'success');
+    } else {
+      el.textContent = m.schema_name + (m.sample_tables?.length ? ` (${m.sample_tables.slice(0,8).join(', ')})` : '');
+      toast('اتصال برقرار شد ولی جداول استاندارد پیدا نشد؛ کوئری سفارشی وارد کنید.', 'error');
+    }
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function importFromMahak() {
+  const btn = document.getElementById('btn-import');
+  btn.disabled = true;
+  try {
+    toast('در حال خواندن کالاها از محک...');
+    const res = await api('/api/mahak/import', 'POST');
+    toast(res.message, 'success');
+    currentPage = 1;
+    await loadStatus();
+    await loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; }
+}
+
+async function matchWithWoo(autoEnable) {
+  const btn = document.getElementById('btn-match');
+  btn.disabled = true;
+  try {
+    toast('در حال خواندن SKU محصولات فعلی سایت و تطبیق با محک...');
+    const res = await api('/api/woo/match', 'POST', { auto_enable: autoEnable });
+    toast(res.message, 'success');
+    await loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; }
+}
+
+function setFilter(f, btn) {
+  currentFilter = f;
+  currentPage = 1;
+  document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  loadProducts();
+}
+
+function debouncedLoad() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { currentPage = 1; loadProducts(); }, 220);
+}
+
+function changePage(delta) {
+  const next = currentPage + delta;
+  if (next < 1 || next > totalPages) return;
+  currentPage = next;
+  loadProducts();
+}
+
+async function loadProducts() {
+  try {
+    const search = document.getElementById('search-input').value.trim();
+    const res = await api(`/api/products?search=${encodeURIComponent(search)}&tab=${currentFilter}&page=${currentPage}&per_page=50`);
+    const st = res.stats || {};
+    document.getElementById('st-total').textContent = fmtNum(st.total);
+    document.getElementById('st-enabled').textContent = fmtNum(st.enabled);
+    document.getElementById('st-disabled').textContent = fmtNum(st.disabled);
+    document.getElementById('st-linked').textContent = fmtNum(st.linked);
+    document.getElementById('st-instock').textContent = fmtNum(st.instock);
+    document.getElementById('st-errors').textContent = fmtNum(st.errors);
+
+    totalPages = res.pages || 1;
+    document.getElementById('pager-info').textContent = `صفحه ${fmtNum(res.page)} از ${fmtNum(totalPages)} (${fmtNum(res.total)} کالا)`;
+    document.getElementById('btn-prev').disabled = res.page <= 1;
+    document.getElementById('btn-next').disabled = res.page >= totalPages;
+    document.getElementById('chk-all').checked = false;
+
+    const tbody = document.getElementById('products-body');
+    if (!res.items.length) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:26px;">کالایی با این فیلتر پیدا نشد. ابتدا نرم‌افزار محک را باز کرده و روی «اتصال خودکار به محکِ باز» بزنید.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = res.items.map(it => {
+      const enabled = Number(it.publish_enabled) === 1;
+      const linked = !!it.woo_product_id;
+      let statusHtml = '<span class="badge badge-off">در سایت نیست</span>';
+      if (it.last_error) {
+        statusHtml = `<span class="badge badge-err" title="${esc(it.last_error)}">خطا</span>`;
+      } else if (linked) {
+        const varTxt = it.woo_variation_id ? ` / متغیر #${it.woo_variation_id}` : '';
+        statusHtml = `<span class="badge badge-ok">متصل (#${it.woo_product_id}${varTxt})</span>`;
+      }
+      return `<tr class="${enabled ? 'row-enabled' : ''}">
+        <td><input type="checkbox" class="row-chk" value="${esc(it.mahak_code)}" /></td>
+        <td>
+          <label class="switch">
+            <input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleSingle('${esc(it.mahak_code)}', this.checked)" />
+            <span class="slider"></span>
+          </label>
+        </td>
+        <td class="ltr">
+          <div style="font-weight:700">${esc(it.mahak_code)}</div>
+          ${it.barcode ? `<div style="font-size:11px;color:var(--muted)">${esc(it.barcode)}</div>` : ''}
+        </td>
+        <td>
+          <div style="font-weight:600">${esc(it.custom_title || it.name)}</div>
+          ${it.custom_title ? `<div style="font-size:11px;color:var(--muted)">محک: ${esc(it.name)}</div>` : ''}
+          ${it.category ? `<span class="badge badge-off" style="margin-top:2px">${esc(it.category)}</span>` : ''}
+        </td>
+        <td>${fmtNum(it.mahak_price)}</td>
+        <td style="font-weight:700;color:var(--accent)">${fmtNum(it.computed_woo_price)}</td>
+        <td><b>${fmtNum(it.computed_woo_stock)}</b></td>
+        <td>${statusHtml}${it.last_synced_at ? `<div style="font-size:10px;color:var(--muted);margin-top:2px">${esc(it.last_synced_at)}</div>` : ''}</td>
+        <td><button class="btn btn-sm" onclick='openEditModal(${JSON.stringify(it)})'>ویرایش</button></td>
+      </tr>`;
+    }).join('');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function toggleSingle(code, enabled) {
+  try {
+    await api('/api/products/toggle', 'POST', { codes: [code], enabled });
+    loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function toggleAllVisible(checked) {
+  document.querySelectorAll('.row-chk').forEach(c => { c.checked = checked; });
+}
+
+async function bulkToggle(enabled) {
+  const codes = Array.from(document.querySelectorAll('.row-chk:checked')).map(c => c.value);
+  if (!codes.length) return toast('ابتدا تیک یک یا چند کالا را بزنید.', 'error');
+  try {
+    await api('/api/products/toggle', 'POST', { codes, enabled });
+    toast(`${codes.length} کالا ${enabled ? 'برای انتشار فعال شد' : 'غیرفعال شد'}.`, 'success');
+    loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function openModal(html) {
+  document.getElementById('modal-box').innerHTML = html;
+  document.getElementById('modal-bg').style.display = 'flex';
+}
+function closeModal() { document.getElementById('modal-bg').style.display = 'none'; }
+
+function openEditModal(it) {
+  openModal(`
+    <h3 style="margin-top:0">تنظیم اختصاصی کالا — کد ${esc(it.mahak_code)}</h3>
+    <div class="form-grid">
+      <div class="field">
+        <label>عنوان دلخواه در سایت (خالی = همان نام محک)</label>
+        <input type="text" id="ed-title" value="${esc(it.custom_title || '')}" placeholder="${esc(it.name)}" />
+      </div>
+      <div class="field">
+        <label>SKU در ووکامرس (خالی = کد محک)</label>
+        <input type="text" id="ed-sku" class="ltr" value="${esc(it.woo_sku || '')}" placeholder="${esc(it.mahak_code)}" />
+      </div>
+      <div class="field">
+        <label>شناسه محصول ووکامرس (Product ID — اختیاری)</label>
+        <input type="number" id="ed-pid" class="ltr" value="${it.woo_product_id || ''}" />
+      </div>
+      <div class="field">
+        <label>شناسه متغیر ووکامرس (Variation ID — برای کالای متغیر)</label>
+        <input type="number" id="ed-vid" class="ltr" value="${it.woo_variation_id || ''}" />
+      </div>
+    </div>
+    ${it.last_error ? `<div class="warn-box" style="margin-top:10px;background:var(--danger-soft);border-color:#fecaca;color:var(--danger)">آخرین خطا: ${esc(it.last_error)}</div>` : ''}
+    <div class="toolbar" style="margin-top:16px;margin-bottom:0">
+      <div class="toolbar-group">
+        <button class="btn btn-primary" onclick="saveEdit('${esc(it.mahak_code)}')">ذخیره</button>
+        <button class="btn" onclick="closeModal()">بستن</button>
+      </div>
+      ${it.woo_product_id ? `<button class="btn btn-danger btn-sm" onclick="unlinkProduct('${esc(it.mahak_code)}')">قطع اتصال از ووکامرس</button>` : ''}
+    </div>
+  `);
+}
+
+async function saveEdit(code) {
+  try {
+    const pid = document.getElementById('ed-pid').value.trim();
+    const vid = document.getElementById('ed-vid').value.trim();
+    await api('/api/products/edit', 'POST', {
+      mahak_code: code,
+      custom_title: document.getElementById('ed-title').value,
+      woo_sku: document.getElementById('ed-sku').value,
+      woo_product_id: pid ? Number(pid) : 0,
+      woo_variation_id: vid ? Number(vid) : 0,
+    });
+    closeModal();
+    toast('تغییرات کالا ذخیره شد.', 'success');
+    loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function unlinkProduct(code) {
+  try {
+    await api('/api/products/edit', 'POST', { mahak_code: code, clear_link: true });
+    closeModal();
+    toast('اتصال این کالا از ووکامرس قطع شد.', 'success');
+    loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function previewSync() {
+  try {
+    const res = await api('/api/sync/preview', 'POST', { force: false });
+    const createRows = (res.preview_create || []).map(x =>
+      `<tr><td>${esc(x.mahak_code)}</td><td>${esc(x.name)}</td><td>${fmtNum(x.price)}</td><td>${fmtNum(x.stock)}</td><td><span class="badge badge-warn">ساخت جدید (${x.status === 'draft' ? 'پیش‌نویس' : 'منتشرشده'})</span></td></tr>`
+    ).join('');
+    const updRows = (res.preview_update || []).map(x =>
+      `<tr><td>${esc(x.mahak_code)}</td><td>${esc(x.name)}</td><td>${x.old_price ?? '—'} ← <b>${fmtNum(x.new_price)}</b></td><td>${x.old_stock ?? '—'} ← <b>${fmtNum(x.new_stock)}</b></td><td><span class="badge badge-ok">بروزرسانی #${x.woo_product_id}</span></td></tr>`
+    ).join('');
+
+    openModal(`
+      <h3 style="margin-top:0">پیش‌نمایش همگام‌سازی (فقط کالاهای انتخاب‌شده)</h3>
+      <p style="font-size:13px">
+        انتخاب‌شده: <b>${fmtNum(res.enabled_count)}</b> |
+        انتشار جدید: <b>${fmtNum(res.create_count)}</b> |
+        بروزرسانی: <b>${fmtNum(res.update_count)}</b> |
+        بدون تغییر: <b>${fmtNum(res.skipped_unchanged)}</b>
+      </p>
+      ${(createRows || updRows) ? `
+        <div class="table-wrap" style="max-height:360px;overflow:auto">
+          <table style="min-width:560px">
+            <thead><tr><th>کد محک</th><th>نام</th><th>قیمت سایت</th><th>موجودی</th><th>عملیات</th></tr></thead>
+            <tbody>${createRows}${updRows}</tbody>
+          </table>
+        </div>` : '<p style="color:var(--muted)">هیچ تغییری برای ارسال وجود ندارد.</p>'}
+      <div class="toolbar" style="margin-top:14px;margin-bottom:0">
+        <div class="toolbar-group">
+          <button class="btn btn-primary" onclick="closeModal(); runSync(false);">اجرای همین تغییرات روی سایت</button>
+          <button class="btn" onclick="closeModal(); runSync(true);">اجبار بروزرسانی همهٔ انتخاب‌شده‌ها</button>
+        </div>
+        <button class="btn" onclick="closeModal()">بستن</button>
+      </div>
+    `);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function runSync(force) {
+  const btn = document.getElementById('btn-sync');
+  btn.disabled = true;
+  try {
+    toast('در حال ارسال تغییرات کالاهای انتخاب‌شده به ووکامرس...');
+    const res = await api('/api/sync/run', 'POST', { force });
+    toast(res.summary, res.errors?.length ? 'error' : 'success');
+    loadProducts();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; }
+}
+
+async function loadLogs() {
+  try {
+    const res = await api('/api/logs');
+    const tbody = document.getElementById('logs-body');
+    if (!res.logs.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px;">هنوز گزارشی ثبت نشده است.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = res.logs.map(l => {
+      const cls = l.level === 'error' ? 'badge-err' : (l.level === 'success' ? 'badge-ok' : 'badge-off');
+      return `<tr>
+        <td class="ltr">${esc(l.created_at)}</td>
+        <td>${esc(l.action)}</td>
+        <td><span class="badge ${cls}">${esc(l.level)}</span></td>
+        <td><div>${esc(l.message)}</div>${l.details ? `<pre style="margin:4px 0 0;font-size:11px;color:var(--danger);white-space:pre-wrap">${esc(l.details)}</pre>` : ''}</td>
+      </tr>`;
+    }).join('');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+loadStatus().then(loadProducts);
+</script>
+</body>
+</html>
